@@ -131,6 +131,20 @@ against its SHA-256 in `gradle/verification-metadata.xml`. After changing a vers
 
 ```
 ./gradlew --write-locks --write-verification-metadata sha256 build javadocJar sourcesJar cyclonedxDirectBom pitest
+./gradlew --write-verification-metadata sha256 --init-script no-nvd-update.init.gradle dependencyCheckAnalyze
+```
+
+Run both with an empty Gradle cache (`GRADLE_USER_HOME` pointing to a new directory): a populated cache hides metadata
+files that CI downloads, and CI then fails verification. The dependency check reads POM files no other task needs; it
+fails without its vulnerability database, but only after it has resolved them, so `no-nvd-update.init.gradle` skips the
+slow database download:
+
+```groovy
+allprojects {
+    pluginManager.withPlugin("org.owasp.dependencycheck") {
+        dependencyCheck.autoUpdate = false
+    }
+}
 ```
 
 Build plugins pull in libraries of their own. Where those carry known vulnerabilities, `build.gradle.kts` raises them to
