@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Verify tag matches project version
+        shell: bash
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          actual="$(./gradlew -q printVersion --no-daemon)"
+          if [ "$expected" != "$actual" ]; then echo "tag $expected != project version $actual" >&2; exit 1; fi
+      - name: Build and test
+        run: ./gradlew build --no-daemon
+      - name: Software bill of materials
+        run: ./gradlew cyclonedxDirectBom --no-daemon
+      - name: Sign all artifacts into the Central bundle
+        run: ./gradlew publishAllPublicationsToCentralBundleRepository --no-daemon
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      - name: Check that every jar is signed
+        shell: bash
+        run: |
+          for jar in $(find build/central-bundle -name '*.jar'); do
+            test -f "$jar.asc" || { echo "missing signature for $jar" >&2; exit 1; }
+          done
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            build/libs/*.jar
+            build/reports/sbom/*.cdx.json
+      # Stops after Central validated the bundle: releases there are permanent, so a person presses "Publish"
+      # on https://central.sonatype.com/publishing/deployments.
+      - name: Upload to Maven Central
+        run: python3 scripts/publish_to_central.py build/central-bundle "ksp-jsr269 $GITHUB_REF_NAME"
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/libs/*.jar build/libs/*.asc build/reports/sbom/*.cdx.json signing-key.asc \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

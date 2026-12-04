@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>ksp-jsr269</title></head>
+<body>
+<p>Runs Java annotation processors (JSR 269) on Kotlin sources through
+<a href="https://kotlinlang.org/docs/ksp-overview.html">KSP</a>, without kapt.</p>
+
+<h1>Why</h1>
+<p>kapt runs annotation processors by first generating Java stubs for all Kotlin sources and compiling them with
+{@code javac}. KSP reads Kotlin directly and is usually much faster, but it has its own API, so only processors
+written for KSP run under it. Many processors exist only for JSR 269. With this bridge they run under KSP
+unchanged, and a project that already uses KSP can drop kapt altogether.</p>
+
+<h1>Setup</h1>
+<p>Add the bridge and the annotation processors to the {@code ksp} configuration:</p>
+<pre>{@code
+plugins {
+    kotlin("jvm") version "2.4.21"
+    id("com.google.devtools.ksp") version "2.3.15"
+}
+
+dependencies {
+    ksp("io.github.ppuetsch:ksp-jsr269:0.1.0")
+    ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR2") // any JSR 269 processor
+}
+}</pre>
+<p>The generated Java sources end up in {@code build/generated/ksp/main/java} and are compiled with the Kotlin
+code, as with kapt. The processors' own options are passed with {@code ksp { arg("name", "value") }}, which
+corresponds to {@code -Aname=value} with {@code javac}.</p>
+
+<h1>Options</h1>
+<table class="striped">
+<caption>KSP options read by the bridge</caption>
+<thead><tr><th scope="col">Option</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">{@code jsr269.processors}</th>
+<td>Comma-separated class names of the processors to run. Without it, every processor registered in
+{@code META-INF/services/javax.annotation.processing.Processor} on the KSP classpath runs.</td></tr>
+<tr><th scope="row">{@code jsr269.allOpenAnnotations}</th>
+<td>Comma-separated annotations the Kotlin allopen plugin is configured with, including those of presets such as
+{@code plugin.spring} or {@code plugin.jpa}. KSP sees classes as declared in the source, but the plugin makes
+them open in the class file, and Kotlin writes {@code List<? extends Book>} instead of {@code List<Book>} into
+signatures when {@code Book} is open. Without the option, processors see the signatures of final classes.</td></tr>
+</tbody>
+</table>
+
+<h1>What processors see</h1>
+<p>Processors get the view of Kotlin declarations that {@code javac} has of the class files the Kotlin compiler
+produces, which is also what they get under kapt:</p>
+<ul>
+<li>properties are private fields with getters and setters; {@code @JvmField}, {@code lateinit} and
+{@code const} expose the field, and the naming rules for {@code isX} and {@code @JvmName} apply;</li>
+<li>Kotlin types are their Java counterparts: {@code Int} is {@code int} or {@code java.lang.Integer} depending
+on nullability and position, {@code List<T>} is {@code java.util.List<T>}, {@code IntArray} is {@code int[]},
+{@code vararg} parameters are arrays and type aliases are expanded;</li>
+<li>declaration-site variance becomes the wildcards Kotlin writes into class files;</li>
+<li>annotations sit where Kotlin puts them (field, getter, setter parameter, ...), and Kotlin's
+{@code @NotNull}/{@code @Nullable} annotations are added as in the class file;</li>
+<li>KDoc is the doc comment, {@code @Throws} declares checked exceptions, {@code fun interface}s are
+functional interfaces;</li>
+<li>rounds follow {@code javac}: each processor gets the annotations it supports that no earlier processor
+claimed, sources generated in one round are processed in the next, and the final round has
+{@code processingOver()} true;</li>
+<li>diagnostics are reported through KSP at the Kotlin declaration they refer to.</li>
+</ul>
+
+<h1>Limitations</h1>
+<ul>
+<li>KSP cannot read resources, so {@code Filer.getResource} throws {@code FileNotFoundException}; processors
+that read configuration files from the source path (for example {@code persistence.xml}) do not see them.
+{@code Filer.createClassFile} throws {@code FilerException}, since KSP only generates source files and
+resources.</li>
+<li>Processors that use {@code javac} internals or the compiler tree API ({@code com.sun.source}, as Lombok
+does) cannot run.</li>
+<li>{@code suspend} functions and extension functions and properties are not shown to processors.</li>
+<li>The allopen plugin's annotations have to be repeated as {@code jsr269.allOpenAnnotations}.</li>
+<li>Generated files are aggregating outputs: any change runs the processors again.</li>
+</ul>
+
+<h1>Verification</h1>
+<p>The build compiles the same Kotlin sources once with this bridge under KSP and once with kapt, running
+<a href="https://docs.hibernate.org/orm/current/introduction/html_single/#generator">Hibernate Processor</a>, and
+fails unless both generate byte-identical Java sources. Runtime tests then use the generated JPA metamodel and
+Jakarta Data repositories against an H2 database, for both variants. Unit tests run KSP in-process and check the
+Java view of Kotlin declarations against {@code javap} output of the Kotlin compiler, as well as the round
+semantics and the element API with a test processor.</p>
+</body>
+</html>

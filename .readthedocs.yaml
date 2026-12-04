@@ -1,0 +1,7 @@
+# Documentation on https://ksp-jsr269.readthedocs.io; every version is a release tag.
+version: 2
+
+build:
+  os: ubuntu-24.04
+  commands:
+    - bash scripts/build-docs-readthedocs.sh

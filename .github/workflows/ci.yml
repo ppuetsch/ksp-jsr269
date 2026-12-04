@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # weekly, so that newly published vulnerabilities show up without a commit
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.os }}, tests on Java ${{ matrix.test-java }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # the build always uses JDK 25; the unit tests also run on the oldest supported Java
+        test-java: ["17", "25"]
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      IS_ANALYSIS_LEG: ${{ matrix.os == 'ubuntu-latest' && matrix.test-java == '25' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Build, Error Prone, NullAway, Spotless, tests, kapt comparison and coverage
+        shell: bash
+        run: ./gradlew build --no-daemon -PtestJavaVersion="${{ matrix.test-java }}" -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64
+      - name: SonarCloud analysis
+        if: env.IS_ANALYSIS_LEG == 'true' && env.SONAR_TOKEN != ''
+        run: ./gradlew sonar --no-daemon
+      - name: SonarCloud skipped
+        if: env.IS_ANALYSIS_LEG == 'true' && env.SONAR_TOKEN == ''
+        run: echo "::warning::SONAR_TOKEN secret is not set, SonarCloud analysis skipped"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-${{ matrix.os }}-java${{ matrix.test-java }}
+          path: |
+            build/reports/tests
+            build/reports/jacoco
+            integration-tests/*/build/reports/tests
+
+  mutation-testing:
+    name: PIT mutation testing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Mutation testing of descriptor parsing, round dispatch and options (fails below the threshold)
+        run: ./gradlew pitest --no-daemon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pitest-report
+          path: build/reports/pitest
+
+  documentation:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the docs exactly as Read the Docs does (fails on any Javadoc problem)
+        env:
+          READTHEDOCS_OUTPUT: ${{ runner.temp }}/readthedocs
+        run: scripts/build-docs-readthedocs.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: documentation
+          path: ${{ runner.temp }}/readthedocs/html
+
+  dependency-check:
+    name: OWASP dependency check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Restore vulnerability database
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/dependency-check-data
+          key: dependency-check-data-${{ github.run_id }}
+          restore-keys: dependency-check-data-
+      - name: Dependency check skipped
+        if: env.NVD_API_KEY == ''
+        run: echo "::warning::NVD_API_KEY secret is not set, OWASP dependency check skipped (free key at https://nvd.nist.gov/developers/request-an-api-key)"
+      - name: Scan dependencies (fails on CVSS >= 7)
+        if: env.NVD_API_KEY != ''
+        run: ./gradlew dependencyCheckAnalyze --no-daemon
+      - name: Upload findings to code scanning
+        if: always() && hashFiles('build/reports/dependency-check-report.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: build/reports/dependency-check-report.sarif
+          category: dependency-check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dependency-check-report
+          path: build/reports/dependency-check-report.*

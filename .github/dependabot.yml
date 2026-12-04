@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keeps the actions pinned to commit SHAs current. Gradle dependencies stay manual, because an update has to
+  # rewrite the lockfiles and gradle/verification-metadata.xml.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

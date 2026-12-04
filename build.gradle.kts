@@ -1,0 +1,311 @@
+import net.ltgt.gradle.errorprone.CheckSeverity
+import net.ltgt.gradle.errorprone.errorprone
+import org.jetbrains.kotlin.allopen.gradle.AllOpenExtension
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+
+// The build plugins pull in libraries with known vulnerabilities; these constraints raise them to the lowest fixed
+// versions. Nothing of this reaches the published artifact, which has no dependencies.
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.activateDependencyLocking()
+    }
+    dependencies {
+        constraints {
+            classpath(libs.floor.jackson2.bom)
+            classpath(libs.floor.guava)
+            classpath(libs.floor.jsoup)
+            classpath(libs.floor.json)
+        }
+    }
+}
+
+plugins {
+    `java-library`
+    `maven-publish`
+    signing
+    jacoco
+    alias(libs.plugins.spotless)
+    alias(libs.plugins.errorprone)
+    alias(libs.plugins.dependency.check)
+    alias(libs.plugins.sonarqube)
+    alias(libs.plugins.pitest)
+    alias(libs.plugins.cyclonedx)
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.jpa) apply false
+    alias(libs.plugins.kotlin.allopen) apply false
+    alias(libs.plugins.kotlin.kapt) apply false
+    alias(libs.plugins.ksp) apply false
+}
+
+group = "io.github.ppuetsch"
+version = "0.1.0"
+
+// Users need at least this Java version: KSP2 itself requires 17. The build runs on a newer JDK.
+val minimumJavaVersion = 17
+val buildJavaVersion = 25
+
+// CI runs the tests once on the minimum version to prove the bytecode and API level really work there.
+val testJavaVersion = providers.gradleProperty("testJavaVersion").map(String::toInt).orElse(buildJavaVersion)
+
+// The coverage measured when the thresholds were introduced, so it can only go up. Unit tests only: the
+// integration tests run KSP inside the Gradle daemon, where JaCoCo does not see it.
+val minimumLineCoverage = "0.76".toBigDecimal()
+val minimumBranchCoverage = "0.57".toBigDecimal()
+
+val minimumMutationScorePercent = 85
+
+// The pure building blocks whose tests run without starting KSP.
+val mutationTargetClasses =
+    listOf(
+        "io.github.ppuetsch.ksp.jsr269.JvmDescriptors*",
+        "io.github.ppuetsch.ksp.jsr269.ProcessorParticipant*",
+        "io.github.ppuetsch.ksp.jsr269.BridgeOptions*",
+    )
+val mutationTargetTests =
+    listOf(
+        "io.github.ppuetsch.ksp.jsr269.JvmDescriptorsTest",
+        "io.github.ppuetsch.ksp.jsr269.ProcessorParticipantTest",
+        "io.github.ppuetsch.ksp.jsr269.BridgeOptionsTest",
+    )
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // provided by KSP at run time: the published artifact has no dependencies of its own
+    compileOnly(libs.ksp.api)
+    compileOnly(libs.kotlin.stdlib)
+    compileOnly(libs.jspecify)
+
+    errorprone(libs.errorprone.core)
+    errorprone(libs.nullaway)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.ksp.api)
+    testImplementation(libs.ksp.aa.embeddable)
+    testImplementation(libs.ksp.common.deps)
+    testImplementation(libs.kotlin.stdlib)
+    testImplementation(libs.kotlinx.coroutines)
+    testImplementation(libs.hibernate.processor)
+    testImplementation(libs.hibernate.core)
+    testImplementation(libs.jakarta.data.api)
+    testCompileOnly(libs.jspecify)
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(buildJavaVersion))
+    }
+    withSourcesJar()
+    withJavadocJar()
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(minimumJavaVersion)
+    options.encoding = "UTF-8"
+    options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+    options.errorprone {
+        disableWarningsInGeneratedCode.set(true)
+        check("NullAway", if (name == "compileJava") CheckSeverity.ERROR else CheckSeverity.OFF)
+        option("NullAway:AnnotatedPackages", "io.github.ppuetsch")
+    }
+}
+
+// Every public declaration needs Javadoc: missing documentation fails the build.
+tasks.javadoc {
+    options {
+        this as StandardJavadocDocletOptions
+        addBooleanOption("Xdoclint:all", true)
+        addBooleanOption("Werror", true)
+        encoding = "UTF-8"
+        overview = "src/main/javadoc/overview.html"
+        locale = "en_US"
+        windowTitle = "ksp-jsr269 ${project.version}"
+        docTitle = "ksp-jsr269 ${project.version}"
+        links("https://docs.oracle.com/en/java/javase/17/docs/api/")
+    }
+}
+
+tasks.jar {
+    manifest {
+        attributes("Automatic-Module-Name" to "io.github.ppuetsch.ksp.jsr269")
+    }
+}
+
+spotless {
+    java {
+        target("src/**/*.java")
+        palantirJavaFormat()
+        removeUnusedImports()
+        formatAnnotations()
+    }
+    kotlin {
+        target("integration-tests/**/*.kt")
+        ktlint(
+            libs.versions.ktlint.engine
+                .get(),
+        )
+    }
+    kotlinGradle {
+        target("*.gradle.kts", "integration-tests/**/*.gradle.kts", "gradle/*.gradle.kts")
+        ktlint(
+            libs.versions.ktlint.engine
+                .get(),
+        )
+    }
+}
+
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+tasks.test {
+    useJUnitPlatform()
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(testJavaVersion.map(JavaLanguageVersion::of)) })
+    finalizedBy(tasks.jacocoTestReport)
+    testLogging {
+        events("failed", "skipped")
+    }
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
+
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                minimum = minimumLineCoverage
+            }
+            limit {
+                counter = "BRANCH"
+                minimum = minimumBranchCoverage
+            }
+        }
+    }
+}
+
+pitest {
+    pitestVersion.set(libs.versions.pitest.core)
+    junit5PluginVersion.set(libs.versions.pitest.junit5)
+    targetClasses.set(mutationTargetClasses)
+    targetTests.set(mutationTargetTests)
+    threads.set(Runtime.getRuntime().availableProcessors())
+    outputFormats.set(listOf("HTML", "XML"))
+    timestampedReports.set(false)
+    mutationThreshold.set(minimumMutationScorePercent)
+}
+
+dependencyCheck {
+    failBuildOnCVSS = 7.0f
+    formats = listOf("HTML", "SARIF")
+    scanConfigurations = listOf("runtimeClasspath", "compileClasspath")
+    nvd.apiKey = providers.environmentVariable("NVD_API_KEY").orNull
+    analyzers.ossIndex.enabled = false
+}
+
+sonar {
+    properties {
+        property("sonar.projectKey", "ppuetsch_ksp-jsr269")
+        property("sonar.organization", "ppuetsch")
+        property("sonar.host.url", "https://sonarcloud.io")
+        property("sonar.coverage.jacoco.xmlReportPaths", "build/reports/jacoco/test/jacocoTestReport.xml")
+    }
+}
+
+tasks.cyclonedxDirectBom {
+    includeConfigs.set(listOf("runtimeClasspath"))
+    projectType.set(org.cyclonedx.model.Component.Type.LIBRARY)
+    jsonOutput.set(layout.buildDirectory.file("reports/sbom/ksp-jsr269-${project.version}.cdx.json"))
+    xmlOutput.unsetConvention()
+}
+
+tasks.named("check") {
+    dependsOn(tasks.jacocoTestCoverageVerification, tasks.spotlessCheck)
+}
+
+tasks.register("printVersion") {
+    group = "help"
+    description = "Prints the project version; the release workflow compares it with the tag."
+    val projectVersion = project.version.toString()
+    doLast { println(projectVersion) }
+}
+
+apply(from = "gradle/publishing.gradle.kts")
+
+publishing {
+    publications {
+        create<MavenPublication>("library") {
+            from(components["java"])
+            artifactId = "ksp-jsr269"
+            pom {
+                name.set("ksp-jsr269")
+                description.set("Runs Java annotation processors (JSR 269) on Kotlin sources through KSP, without kapt")
+                licenses {
+                    license {
+                        name.set("The Apache License, Version 2.0")
+                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Both integration test projects compile the very same Kotlin sources and run the very same tests; they
+// differ only in how the annotation processors run: through this bridge under KSP, or by kapt.
+val integrationTestProjects = listOf(":integration-tests:with-ksp", ":integration-tests:with-kapt")
+val fixtures = rootDir.resolve("integration-tests/fixtures/src")
+val allOpenAnnotations = listOf("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
+
+integrationTestProjects.forEach { path ->
+    project(path) {
+        repositories {
+            mavenCentral()
+        }
+        apply(plugin = "org.jetbrains.kotlin.jvm")
+        apply(plugin = "org.jetbrains.kotlin.plugin.jpa")
+        apply(plugin = "org.jetbrains.kotlin.plugin.allopen")
+        dependencyLocking {
+            lockAllConfigurations()
+        }
+
+        extensions.configure<AllOpenExtension> {
+            annotations(allOpenAnnotations)
+        }
+        extensions.configure<KotlinJvmProjectExtension> {
+            jvmToolchain(25)
+            compilerOptions {
+                jvmTarget.set(JvmTarget.JVM_17)
+            }
+            sourceSets.getByName("main").kotlin.srcDir(fixtures.resolve("main/kotlin"))
+            sourceSets.getByName("test").kotlin.srcDir(fixtures.resolve("test/kotlin"))
+        }
+        tasks.withType<JavaCompile>().configureEach {
+            options.release.set(17)
+        }
+        tasks.withType<Test>().configureEach {
+            useJUnitPlatform()
+        }
+        // test fixtures, never published
+        tasks.withType<Javadoc>().configureEach {
+            enabled = false
+        }
+        extra["allOpenAnnotations"] = allOpenAnnotations.joinToString(",")
+    }
+}
