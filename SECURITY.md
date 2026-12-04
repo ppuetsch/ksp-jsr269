@@ -13,5 +13,5 @@ not as a public issue. You get an answer within a week.
 ## Verifying releases
 
 Releases are signed with the key in `signing-key.asc`
-(fingerprint `7B34 1314 7ACE 1EDB 715F 6293 05A9 61D4 163E 33E5`) and carry a GitHub build provenance attestation;
+(fingerprint `722B D94C 9020 23D6 9FB4 E3F3 241E B0F2 28BB B454`) and carry a GitHub build provenance attestation;
 see "Verifying a release" in the README.

@@ -148,7 +148,7 @@ because a version on Central can never be changed or removed.
 ### Verifying a release
 
 Each release carries the jars, their PGP signatures, a CycloneDX SBOM and the public key `signing-key.asc`
-(fingerprint `7B34 1314 7ACE 1EDB 715F 6293 05A9 61D4 163E 33E5`), plus a GitHub build provenance attestation:
+(fingerprint `722B D94C 9020 23D6 9FB4 E3F3 241E B0F2 28BB B454`), plus a GitHub build provenance attestation:
 
 ```
 gpg --import signing-key.asc

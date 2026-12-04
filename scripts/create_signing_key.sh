@@ -14,7 +14,7 @@ readonly USER_ID="ksp-jsr269 release signing <47553592+ppuetsch@users.noreply.gi
 readonly VALIDITY="3y"
 readonly KEYSERVER="https://keyserver.ubuntu.com"
 readonly PROJECT_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly PUBLIC_KEY_FILE="$PROJECT_DIRECTORY/signing-key.asc"
+readonly PUBLIC_KEY_FILE_NAME="signing-key.asc"
 readonly DOCUMENTS_WITH_FINGERPRINT=("$PROJECT_DIRECTORY/README.md" "$PROJECT_DIRECTORY/SECURITY.md")
 readonly FINGERPRINT_PATTERN='[0-9A-F]{4}( [0-9A-F]{4}){9}'
 
@@ -75,9 +75,11 @@ store_secrets() {
     printf '%s' "$passphrase" | gh secret set SIGNING_PASSWORD --repo "$REPOSITORY"
 }
 
+# curl gets a relative file name: the Windows curl of Git Bash cannot open /c/... paths inside its arguments.
 publish_public_key() {
-    gpg --armor --export "$1" > "$PUBLIC_KEY_FILE"
-    curl --fail --silent --show-error --output /dev/null --data-urlencode "keytext@$PUBLIC_KEY_FILE" "$KEYSERVER/pks/add"
+    cd "$PROJECT_DIRECTORY"
+    gpg --armor --export "$1" > "$PUBLIC_KEY_FILE_NAME"
+    curl --fail --silent --show-error --output /dev/null --data-urlencode "keytext@$PUBLIC_KEY_FILE_NAME" "$KEYSERVER/pks/add"
 }
 
 record_fingerprint() {
