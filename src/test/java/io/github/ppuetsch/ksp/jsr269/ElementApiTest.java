@@ -11,11 +11,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.ppuetsch.ksp.jsr269.probe.Settings;
 import io.github.ppuetsch.ksp.jsr269.probe.Tag;
 import io.github.ppuetsch.ksp.jsr269.probe.Tags;
+import io.github.ppuetsch.ksp.jsr269.probe.Unseen;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 import javax.annotation.processing.ProcessingEnvironment;
+import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.MirroredTypeException;
@@ -249,6 +251,59 @@ class ElementApiTest {
                         "{}",
                         "@" + Tag.class.getCanonicalName() + "(value=\"default\")"),
                 defaults);
+    }
+
+    @Test
+    void annotationMembersNoSourceUsesHaveTheDefaultsOfTheAnnotationClass() {
+        final var members =
+                List.of("letter", "ratio", "primitive", "nothing", "array", "levels", "settings", "tags", "required");
+
+        final var defaults = inspect(environment -> {
+            final var unseen = typeElement(environment, Unseen.Defaults.class.getCanonicalName());
+            return members.stream()
+                    .map(member -> String.valueOf(method(unseen, member).getDefaultValue()))
+                    .toList();
+        });
+
+        final var level = Settings.Level.class.getCanonicalName();
+        final var tag = Tag.class.getCanonicalName();
+        assertEquals(
+                List.of(
+                        "'x'",
+                        "0.5",
+                        "int.class",
+                        "void.class",
+                        "java.lang.String[].class",
+                        "{" + level + ".HIGH, " + level + ".LOW}",
+                        "@" + Settings.class.getCanonicalName() + "(count=1)",
+                        "{@" + tag + "(value=\"first\"), @" + tag + "(value=\"second\")}",
+                        "null"),
+                defaults);
+    }
+
+    /**
+     * {@code javac} distinguishes the members of a nested default annotation that differ from their own
+     * defaults; reflection only tells which values equal them.
+     */
+    @Test
+    void annotationsInDefaultsListTheMembersThatDifferFromTheirDefaults() {
+        final var memberCounts = inspect(environment -> {
+            final var unseen = typeElement(environment, Unseen.Defaults.class.getCanonicalName());
+            final var settings = (AnnotationMirror)
+                    method(unseen, "settings").getDefaultValue().getValue();
+            final var withDefaults = environment.getElementUtils().getElementValuesWithDefaults(settings);
+            return List.of(settings.getElementValues().size(), withDefaults.size());
+        });
+
+        assertEquals(List.of(1, 9), memberCounts);
+    }
+
+    @Test
+    void methodsOutsideAnnotationsHaveNoDefaultValue() {
+        final var defaultValue = inspect(environment -> String.valueOf(
+                method(typeElement(environment, "demo.Documented"), "read").getDefaultValue()));
+
+        assertEquals("null", defaultValue);
     }
 
     /**
