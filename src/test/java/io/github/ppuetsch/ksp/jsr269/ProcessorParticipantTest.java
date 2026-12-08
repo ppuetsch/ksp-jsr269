@@ -9,6 +9,7 @@ import java.lang.annotation.Annotation;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import javax.annotation.processing.Processor;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
@@ -31,7 +32,7 @@ class ProcessorParticipantTest {
 
     @Test
     void processorWithoutSupportedAnnotationsSitsOutTheRound() {
-        final var participant = new ProcessorParticipant(ProbeProcessor.supporting("demo.Marker"));
+        final var participant = participant(ProbeProcessor.supporting("demo.Marker"));
 
         assertFalse(participant.takesPartIn(ROUND, Set.of()));
         assertTrue(participant.takesPartIn(ROUND, ANNOTATIONS));
@@ -39,7 +40,7 @@ class ProcessorParticipantTest {
 
     @Test
     void processorSupportingAllAnnotationsTakesPartInEveryRound() {
-        final var participant = new ProcessorParticipant(ProbeProcessor.supporting("*"));
+        final var participant = participant(ProbeProcessor.supporting("*"));
 
         assertTrue(participant.takesPartIn(ROUND, Set.of()));
     }
@@ -47,7 +48,7 @@ class ProcessorParticipantTest {
     @Test
     void onlyProcessorsCalledBeforeTakePartInTheLastRoundAndAllLaterOnes() {
         final var processor = ProbeProcessor.supporting("demo.Marker");
-        final var participant = new ProcessorParticipant(processor);
+        final var participant = participant(processor);
         assertFalse(participant.takesPartIn(LAST_ROUND, Set.of()));
 
         participant.process(Set.of(), ROUND);
@@ -61,21 +62,42 @@ class ProcessorParticipantTest {
     void participantWrapsItsProcessor() {
         final var processor = ProbeProcessor.supporting("*");
 
-        assertSame(processor, new ProcessorParticipant(processor).processor());
+        assertSame(processor, participant(processor).processor());
     }
 
     @Test
     void processReportsWhetherTheProcessorClaimedItsAnnotations() {
-        final var claiming =
-                new ProcessorParticipant(ProbeProcessor.supporting("*").claiming());
-        final var sharing = new ProcessorParticipant(ProbeProcessor.supporting("*"));
+        final var claiming = participant(ProbeProcessor.supporting("*").claiming());
+        final var sharing = participant(ProbeProcessor.supporting("*"));
 
         assertTrue(claiming.process(Set.of(), ROUND));
         assertFalse(sharing.process(Set.of(), ROUND));
     }
 
+    @Test
+    void processorWithoutDeclarationIsNotIncremental() {
+        assertEquals(
+                IncrementalCategory.NON_INCREMENTAL,
+                participant(ProbeProcessor.supporting("*")).incrementalCategory());
+    }
+
+    @Test
+    void dynamicProcessorIsAskedForItsCategoryOnlyOnce() {
+        final var processor = ProbeProcessor.supporting("*").withOptions(IncrementalDeclarations.DYNAMICALLY_ISOLATING);
+        final var declarations = IncrementalDeclarations.parse(List.of(ProbeProcessor.class.getName() + ",dynamic"));
+        final var participant = new ProcessorParticipant(processor, declarations);
+
+        assertEquals(IncrementalCategory.ISOLATING, participant.incrementalCategory());
+        assertEquals(IncrementalCategory.ISOLATING, participant.incrementalCategory());
+        assertEquals(1, processor.supportedOptionsRequests());
+    }
+
+    private static ProcessorParticipant participant(Processor processor) {
+        return new ProcessorParticipant(processor, IncrementalDeclarations.none());
+    }
+
     private static List<String> supportedNames(String... supportedTypes) {
-        final var participant = new ProcessorParticipant(ProbeProcessor.supporting(supportedTypes));
+        final var participant = participant(ProbeProcessor.supporting(supportedTypes));
         return participant.supportedAmong(ANNOTATIONS).stream()
                 .map(type -> type.getQualifiedName().toString())
                 .toList();

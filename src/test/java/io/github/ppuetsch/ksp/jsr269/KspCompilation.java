@@ -15,7 +15,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 import javax.annotation.processing.Processor;
 
@@ -53,6 +55,8 @@ final class KspCompilation {
     private final Path workingDirectory;
     private final Map<String, String> kotlinSources = new TreeMap<>();
     private final Map<String, String> processorOptions = new TreeMap<>();
+    private final Set<String> modifiedSources = new TreeSet<>();
+    private boolean incremental;
 
     KspCompilation(Path workingDirectory) {
         this.workingDirectory = workingDirectory;
@@ -68,6 +72,24 @@ final class KspCompilation {
         return this;
     }
 
+    /**
+     * Keeps KSP's caches from one run to the next, as the KSP Gradle plugin does, so that a later run
+     * processes only what changed.
+     */
+    KspCompilation incremental() {
+        incremental = true;
+        return this;
+    }
+
+    /**
+     * Replaces a source for the next run, which is told that it was modified.
+     */
+    KspCompilation change(String relativePath, String content) {
+        kotlinSources.put(relativePath, content);
+        modifiedSources.add(relativePath);
+        return this;
+    }
+
     Result run(SymbolProcessorProvider provider) {
         final var sourceRoot = workingDirectory.resolve("src");
         final var outputBase = workingDirectory.resolve("out");
@@ -76,6 +98,7 @@ final class KspCompilation {
         final var config = configuration(sourceRoot, outputBase);
         final var exitCode =
                 new KotlinSymbolProcessing(config, List.of(provider), collectingLogger(messages)).execute();
+        modifiedSources.clear();
         return new Result(exitCode, readGeneratedFiles(outputBase), messages);
     }
 
@@ -83,7 +106,14 @@ final class KspCompilation {
      * Runs exactly the given processors, instead of those registered on the classpath.
      */
     Result runProcessors(Processor... processors) {
-        return run(environment -> new Jsr269SymbolProcessor(environment, List.of(processors)));
+        return runProcessors(IncrementalDeclarations.none(), processors);
+    }
+
+    /**
+     * Runs exactly the given processors, with the incremental categories declared for them.
+     */
+    Result runProcessors(IncrementalDeclarations incrementalDeclarations, Processor... processors) {
+        return run(environment -> new Jsr269SymbolProcessor(environment, List.of(processors), incrementalDeclarations));
     }
 
     private KSPJvmConfig configuration(Path sourceRoot, Path outputBase) {
@@ -106,6 +136,10 @@ final class KspCompilation {
         builder.setJvmTarget("17");
         builder.setLanguageVersion("2.3");
         builder.setApiVersion("2.3");
+        builder.setIncremental(incremental);
+        builder.setModifiedSources(modifiedSources.stream()
+                .map(relativePath -> sourceRoot.resolve(relativePath).toFile())
+                .toList());
         return builder.build();
     }
 

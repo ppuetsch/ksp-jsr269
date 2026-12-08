@@ -18,6 +18,11 @@ import com.google.devtools.ksp.processing.SymbolProcessorProvider;
  * produces, as with kapt: properties are fields with getters and setters, Kotlin types are their Java
  * counterparts, and declaration-site variance appears as wildcards. If the Kotlin allopen plugin is used,
  * its annotations must be repeated in the KSP option {@code jsr269.allOpenAnnotations}.
+ *
+ * <p>Processing is as incremental as the processors declare for Gradle in
+ * {@code META-INF/gradle/incremental.annotation.processors}: the files an isolating processor generates
+ * depend only on the sources of their originating elements, those of an aggregating processor are
+ * regenerated on every change, and a processor that declares nothing processes all sources again.
  */
 public final class Jsr269SymbolProcessorProvider implements SymbolProcessorProvider {
 
@@ -29,12 +34,14 @@ public final class Jsr269SymbolProcessorProvider implements SymbolProcessorProvi
     @Override
     public SymbolProcessor create(SymbolProcessorEnvironment environment) {
         final var processorNames = BridgeOptions.processorNames(environment.getOptions());
-        final var processors = AnnotationProcessors.discover(getClass().getClassLoader(), processorNames);
+        final var processorClassLoader = getClass().getClassLoader();
+        final var processors = AnnotationProcessors.discover(processorClassLoader, processorNames);
         if (processors.isEmpty()) {
             environment
                     .getLogger()
                     .warn("ksp-jsr269 found no annotation processor on the KSP classpath; add one with ksp(...)", null);
         }
-        return new Jsr269SymbolProcessor(environment, processors);
+        return new Jsr269SymbolProcessor(
+                environment, processors, IncrementalDeclarations.fromClassLoader(processorClassLoader));
     }
 }

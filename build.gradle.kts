@@ -1,8 +1,10 @@
+import com.google.devtools.ksp.gradle.KspExtension
 import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.errorprone
 import org.jetbrains.kotlin.allopen.gradle.AllOpenExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import org.jetbrains.kotlin.gradle.plugin.KaptExtension
 
 // The build plugins pull in libraries with known vulnerabilities; these constraints raise them to the lowest fixed
 // versions. Nothing of this reaches the published artifact, which has no dependencies.
@@ -61,12 +63,14 @@ val mutationTargetClasses =
         "io.github.ppuetsch.ksp.jsr269.JvmDescriptors*",
         "io.github.ppuetsch.ksp.jsr269.ProcessorParticipant*",
         "io.github.ppuetsch.ksp.jsr269.BridgeOptions*",
+        "io.github.ppuetsch.ksp.jsr269.IncrementalDeclarations*",
     )
 val mutationTargetTests =
     listOf(
         "io.github.ppuetsch.ksp.jsr269.JvmDescriptorsTest",
         "io.github.ppuetsch.ksp.jsr269.ProcessorParticipantTest",
         "io.github.ppuetsch.ksp.jsr269.BridgeOptionsTest",
+        "io.github.ppuetsch.ksp.jsr269.IncrementalDeclarationsTest",
     )
 
 repositories {
@@ -267,13 +271,37 @@ publishing {
     }
 }
 
-// Both integration test projects compile the very same Kotlin sources and run the very same tests; they
-// differ only in how the annotation processors run: through this bridge under KSP, or by kapt.
-val integrationTestProjects = listOf(":integration-tests:with-ksp", ":integration-tests:with-kapt")
-val fixtures = rootDir.resolve("integration-tests/fixtures/src")
+// For each annotation processor, two integration test projects compile the very same Kotlin sources and run the very
+// same tests; they differ only in how the processor runs: through this bridge under KSP, or by kapt. The processor
+// options of a suite go to both alike.
+val integrationTestSuites =
+    mapOf(
+        "hibernate" to mapOf(),
+        "mapstruct" to
+            mapOf(
+                // the comparison with kapt needs output that does not depend on when and by which compiler it was made
+                "mapstruct.suppressGeneratorTimestamp" to "true",
+                "mapstruct.suppressGeneratorVersionInfoComment" to "true",
+            ),
+        "immutables" to mapOf(),
+    )
 val allOpenAnnotations = listOf("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
 
-integrationTestProjects.forEach { path ->
+integrationTestSuites.forEach { (suite, processorOptions) ->
+    listOf("with-ksp", "with-kapt").forEach { variant ->
+        configureIntegrationTestProject(
+            ":integration-tests:$suite:$variant",
+            rootDir.resolve("integration-tests/$suite/fixtures/src"),
+            processorOptions,
+        )
+    }
+}
+
+fun configureIntegrationTestProject(
+    path: String,
+    fixtures: File,
+    processorOptions: Map<String, String>,
+) {
     project(path) {
         repositories {
             mavenCentral()
@@ -307,5 +335,11 @@ integrationTestProjects.forEach { path ->
             enabled = false
         }
         extra["allOpenAnnotations"] = allOpenAnnotations.joinToString(",")
+        pluginManager.withPlugin("com.google.devtools.ksp") {
+            extensions.configure<KspExtension> { processorOptions.forEach(::arg) }
+        }
+        pluginManager.withPlugin("org.jetbrains.kotlin.kapt") {
+            extensions.configure<KaptExtension> { arguments { processorOptions.forEach { (name, value) -> arg(name, value) } } }
+        }
     }
 }

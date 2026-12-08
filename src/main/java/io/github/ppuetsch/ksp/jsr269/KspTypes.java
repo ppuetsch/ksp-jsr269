@@ -125,7 +125,7 @@ final class KspTypes implements Types {
         }
         final var targetArguments = supertype.getTypeArguments();
         final var actualArguments = matchingSupertype.getTypeArguments();
-        if (targetArguments.isEmpty() || actualArguments.isEmpty()) {
+        if (targetArguments.isEmpty()) {
             return true;
         }
         if (targetArguments.size() != actualArguments.size()) {
@@ -175,7 +175,25 @@ final class KspTypes implements Types {
             final var unboxed = model.unboxedKind(qualifiedNameOf(declared));
             return unboxed != null && isPrimitiveWidening(unboxed, targetPrimitive.getKind());
         }
-        return isReference(type) && isReference(target) && isSubtype(erasure(type), erasure(target));
+        return isUncheckedConversion(type, target);
+    }
+
+    /**
+     * A raw type may be assigned to any parameterization of a supertype, with an unchecked warning; a
+     * parameterized type may not be assigned to another parameterization: {@code List<Order>} is no
+     * {@code List<OrderDto>}.
+     */
+    private boolean isUncheckedConversion(TypeMirror type, TypeMirror target) {
+        return type instanceof DeclaredType declared
+                && isRaw(declared)
+                && isReference(target)
+                && isSubtype(type, erasure(target));
+    }
+
+    private static boolean isRaw(DeclaredType type) {
+        final boolean isGeneric =
+                !((TypeElement) type.asElement()).getTypeParameters().isEmpty();
+        return isGeneric && type.getTypeArguments().isEmpty();
     }
 
     @Override

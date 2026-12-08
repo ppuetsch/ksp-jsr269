@@ -1,7 +1,7 @@
 # This is a Gradle generated file for dependency locking.
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
-# To regenerate this file, run: ./gradlew :integration-tests:with-kapt:dependencies --write-locks
+# To regenerate this file, run: ./gradlew :integration-tests:hibernate:with-kapt:dependencies --write-locks
 com.h2database:h2:2.5.252=testCompileClasspath,testRuntimeClasspath
 com.sun.istack:istack-commons-runtime:4.1.2=kapt,kaptClasspath_kaptKotlin,kaptClasspath_kaptTestKotlin,kaptTest,runtimeClasspath,testRuntimeClasspath
 io.smallrye:jandex:3.6.1=kapt,kaptClasspath_kaptKotlin,kaptClasspath_kaptTestKotlin,kaptTest
