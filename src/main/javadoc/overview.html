@@ -44,6 +44,14 @@ signatures when {@code Book} is open. Without the option, processors see the sig
 </tbody>
 </table>
 
+<h1>Incremental processing</h1>
+<p>Processing is as incremental as each processor declares for Gradle in
+{@code META-INF/gradle/incremental.annotation.processors}: the files an <em>isolating</em> processor generates
+depend only on the sources of their originating elements and what KSP traces from them, so that a change processes
+only the changed sources again; those of an <em>aggregating</em> processor are regenerated on every change; a
+<em>dynamic</em> processor names its category among its supported options; and a processor that declares nothing
+processes all sources again. So does a generated file without an originating element in the sources.</p>
+
 <h1>What processors see</h1>
 <p>Processors get the view of Kotlin declarations that {@code javac} has of the class files the Kotlin compiler
 produces, which is also what they get under kapt:</p>
@@ -56,6 +64,7 @@ on nullability and position, {@code List<T>} is {@code java.util.List<T>}, {@cod
 <li>declaration-site variance becomes the wildcards Kotlin writes into class files;</li>
 <li>annotations sit where Kotlin puts them (field, getter, setter parameter, ...), and Kotlin's
 {@code @NotNull}/{@code @Nullable} annotations are added as in the class file;</li>
+<li>repeated annotations appear inside their container annotation, as in {@code javac};</li>
 <li>KDoc is the doc comment, {@code @Throws} declares checked exceptions, {@code fun interface}s are
 functional interfaces;</li>
 <li>rounds follow {@code javac}: each processor gets the annotations it supports that no earlier processor
@@ -74,15 +83,20 @@ resources.</li>
 does) cannot run.</li>
 <li>{@code suspend} functions and extension functions and properties are not shown to processors.</li>
 <li>The allopen plugin's annotations have to be repeated as {@code jsr269.allOpenAnnotations}.</li>
-<li>Generated files are aggregating outputs: any change runs the processors again.</li>
+<li>Annotation members have their default values from the usages of the annotation in the sources; for an
+annotation type that is used nowhere, they are read from the annotation class on the KSP classpath.</li>
+<li>Repeatable annotations declared in Kotlin ({@code kotlin.annotation.Repeatable}) are not put into their
+container.</li>
 </ul>
 
 <h1>Verification</h1>
-<p>The build compiles the same Kotlin sources once with this bridge under KSP and once with kapt, running
-<a href="https://docs.hibernate.org/orm/current/introduction/html_single/#generator">Hibernate Processor</a>, and
-fails unless both generate byte-identical Java sources. Runtime tests then use the generated JPA metamodel and
-Jakarta Data repositories against an H2 database, for both variants. Unit tests run KSP in-process and check the
-Java view of Kotlin declarations against {@code javap} output of the Kotlin compiler, as well as the round
-semantics and the element API with a test processor.</p>
+<p>For each of
+<a href="https://docs.hibernate.org/orm/current/introduction/html_single/#generator">Hibernate Processor</a>,
+<a href="https://mapstruct.org/">MapStruct</a> and <a href="https://immutables.github.io/">Immutables</a>, the build
+compiles the same Kotlin sources once with this bridge under KSP and once with kapt, and fails unless both generate
+byte-identical Java sources. Runtime tests then use the generated code, for both variants. Unit tests run KSP
+in-process and check the Java view of Kotlin declarations against {@code javap} output of the Kotlin compiler, as
+well as the round semantics, the element API, type relations and incremental processing with a test
+processor.</p>
 </body>
 </html>

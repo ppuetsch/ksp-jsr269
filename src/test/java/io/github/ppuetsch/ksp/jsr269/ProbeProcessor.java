@@ -26,30 +26,54 @@ final class ProbeProcessor extends AbstractProcessor {
     }
 
     private final Set<String> supportedAnnotationTypes;
+    private final Set<String> supportedOptions;
     private final boolean claimsAnnotations;
     private final Inspection inspection;
     private final List<Round> rounds = new ArrayList<>();
+    private int supportedOptionsRequests;
 
-    private ProbeProcessor(Set<String> supportedAnnotationTypes, boolean claimsAnnotations, Inspection inspection) {
+    private ProbeProcessor(
+            Set<String> supportedAnnotationTypes,
+            Set<String> supportedOptions,
+            boolean claimsAnnotations,
+            Inspection inspection) {
         this.supportedAnnotationTypes = supportedAnnotationTypes;
+        this.supportedOptions = supportedOptions;
         this.claimsAnnotations = claimsAnnotations;
         this.inspection = inspection;
     }
 
     static ProbeProcessor supporting(String... annotationTypes) {
-        return new ProbeProcessor(Set.of(annotationTypes), false, (round, environment) -> {});
+        return new ProbeProcessor(Set.of(annotationTypes), Set.of(), false, (round, environment) -> {});
     }
 
     ProbeProcessor claiming() {
-        return new ProbeProcessor(supportedAnnotationTypes, true, inspection);
+        return new ProbeProcessor(supportedAnnotationTypes, supportedOptions, true, inspection);
     }
 
     ProbeProcessor inspecting(Inspection roundInspection) {
-        return new ProbeProcessor(supportedAnnotationTypes, claimsAnnotations, roundInspection);
+        return new ProbeProcessor(supportedAnnotationTypes, supportedOptions, claimsAnnotations, roundInspection);
+    }
+
+    /**
+     * A processor declared {@code dynamic} for Gradle names its incremental category among these.
+     */
+    ProbeProcessor withOptions(String... options) {
+        return new ProbeProcessor(supportedAnnotationTypes, Set.of(options), claimsAnnotations, inspection);
     }
 
     List<Round> rounds() {
         return rounds;
+    }
+
+    int supportedOptionsRequests() {
+        return supportedOptionsRequests;
+    }
+
+    @Override
+    public Set<String> getSupportedOptions() {
+        supportedOptionsRequests++;
+        return supportedOptions;
     }
 
     @Override

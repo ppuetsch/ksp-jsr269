@@ -66,6 +66,21 @@ ksp {
 }
 ```
 
+## Incremental processing
+
+Processing is as incremental as each processor declares for Gradle in `META-INF/gradle/incremental.annotation.processors`,
+and KSP then decides per generated file what has to be processed again after a change:
+
+| Declared | Generated files depend on | After a change, processed again |
+|---|---|---|
+| `isolating` (Hibernate Processor, MapStruct) | the sources of their originating elements, plus what KSP traces from them, such as a superclass in another file | only the changed sources and those depending on them |
+| `aggregating` | any source | the changed sources and the sources of all generated files |
+| `dynamic` (Immutables) | as the processor's supported options say after initialization (`org.gradle.annotation.processing.isolating` or `...aggregating`) | |
+| nothing | everything | all sources |
+
+A generated file without an originating element in the sources makes every source processed again, as Gradle does a
+full rebuild then.
+
 ## What processors see
 
 - Properties are private fields with getters and setters; `@JvmField`, `lateinit` and `const` expose the field, and the
@@ -74,6 +89,7 @@ ksp {
   `List<T>` is `java.util.List<T>`, `IntArray` is `int[]`, `vararg` parameters are arrays, type aliases are expanded.
 - Declaration-site variance becomes the wildcards Kotlin writes into class files.
 - Annotations sit where Kotlin puts them (field, getter, setter parameter, ...), including Kotlin's `@NotNull`/`@Nullable`.
+- Repeated annotations appear inside their container: `@Mapping(...) @Mapping(...)` is `@Mappings({...})`, as in `javac`.
 - `getAnnotation(Class)` works, with `MirroredTypeException` for `Class` members as in `javac`.
 - KDoc is the doc comment, `@Throws` declares checked exceptions, `fun interface`s are functional interfaces.
 - Diagnostics are reported at the Kotlin declaration they refer to.
@@ -85,19 +101,27 @@ ksp {
 - Processors that use `javac` internals or the compiler tree API (`com.sun.source`, as Lombok does) cannot run.
 - `suspend` functions and extension functions and properties are not shown to processors.
 - The allopen plugin's annotations have to be repeated as `jsr269.allOpenAnnotations`.
-- Generated files are aggregating outputs: any change runs the processors again.
+- Annotation members have their default values from the usages of the annotation in the sources; for an annotation type
+  that is used nowhere, they are read from the annotation class on the KSP classpath.
+- Repeatable annotations declared in Kotlin (`kotlin.annotation.Repeatable`) are not put into their container.
 
 Please report processors that fail or behave differently than under kapt as an issue.
 
 ## How it is tested
 
-- `integration-tests/with-ksp` and `integration-tests/with-kapt` compile the same Kotlin sources
-  (`integration-tests/fixtures`) with [Hibernate Processor](https://docs.hibernate.org/orm/current/introduction/html_single/#generator),
-  once through ksp-jsr269 and once through kapt. `compareWithKapt` fails unless both generate byte-identical Java
-  sources (JPA static metamodel, Jakarta Data repositories, `@HQL` and `@Find` methods). Both variants then run the
-  same tests against an H2 database.
+- For each of three annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
+  Kotlin sources (`integration-tests/<processor>/fixtures`), once through ksp-jsr269 and once through kapt.
+  `compareWithKapt` fails unless both generate byte-identical Java sources. Both variants then run the same tests
+  against the generated code:
+  - [Hibernate Processor](https://docs.hibernate.org/orm/current/introduction/html_single/#generator): JPA static
+    metamodel, Jakarta Data repositories, `@HQL` and `@Find` methods, tested against an H2 database
+  - [MapStruct](https://mapstruct.org/): a mapper with nested properties, collections, enum value mappings,
+    constructor-filled data classes and an update method for a mutable target
+  - [Immutables](https://immutables.github.io/): value classes from a Kotlin interface and an abstract class, with
+    nullable, collection, default and derived attributes and a check method
 - The unit tests run KSP in-process: the Java view of Kotlin declarations is checked against `javap` output of the
-  Kotlin compiler, and a test processor checks round semantics and the element API.
+  Kotlin compiler, and a test processor checks round semantics, the element API, type relations and, with KSP's
+  incremental mode, which sources are processed again after a change for each incremental category.
 
 ## Build
 
@@ -107,7 +131,7 @@ unit tests on a Java 17 runtime, as one CI leg does.
 ```
 ./gradlew build                   # tests, integration tests, kapt comparison, Spotless, Error Prone, NullAway, coverage
 ./gradlew spotlessApply           # format Java (palantir-java-format), Kotlin and Gradle scripts (ktlint)
-./gradlew pitest                  # mutation testing of descriptor parsing, round dispatch and options
+./gradlew pitest                  # mutation testing of descriptor parsing, round dispatch, options and incremental declarations
 ./gradlew javadoc                 # the documentation, in build/docs/javadoc
 ./gradlew cyclonedxDirectBom      # CycloneDX SBOM in build/reports/sbom
 ./gradlew dependencyCheckAnalyze  # OWASP dependency check; set NVD_API_KEY for a fast NVD download

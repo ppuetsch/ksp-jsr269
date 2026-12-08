@@ -24,10 +24,15 @@ final class Jsr269SymbolProcessor implements SymbolProcessor {
     private final List<ProcessorParticipant> participants;
     private boolean initialized;
 
-    Jsr269SymbolProcessor(SymbolProcessorEnvironment environment, List<Processor> processors) {
+    Jsr269SymbolProcessor(
+            SymbolProcessorEnvironment environment,
+            List<Processor> processors,
+            IncrementalDeclarations incrementalDeclarations) {
         this.model = KspModel.fromOptions(environment.getOptions());
         this.processingEnvironment = new KspProcessingEnvironment(environment, model);
-        this.participants = processors.stream().map(ProcessorParticipant::new).toList();
+        this.participants = processors.stream()
+                .map(processor -> new ProcessorParticipant(processor, incrementalDeclarations))
+                .toList();
     }
 
     /**
@@ -76,7 +81,8 @@ final class Jsr269SymbolProcessor implements SymbolProcessor {
 
     private void initializeOnce() {
         if (!initialized) {
-            participants.forEach(participant -> participant.processor().init(processingEnvironment));
+            participants.forEach(participant ->
+                    participant.processor().init(processingEnvironment.forProcessor(participant::incrementalCategory)));
             initialized = true;
         }
     }

@@ -5,6 +5,7 @@ import java.util.Set;
 import javax.annotation.processing.Processor;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.element.TypeElement;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One annotation processor with the state {@code javac} keeps about it across rounds.
@@ -16,14 +17,30 @@ final class ProcessorParticipant {
     private static final char MODULE_SEPARATOR = '/';
 
     private final Processor processor;
+    private final IncrementalDeclarations incrementalDeclarations;
+    private @Nullable IncrementalCategory incrementalCategory;
     private boolean invokedBefore;
 
-    ProcessorParticipant(Processor processor) {
+    ProcessorParticipant(Processor processor, IncrementalDeclarations incrementalDeclarations) {
         this.processor = processor;
+        this.incrementalDeclarations = incrementalDeclarations;
     }
 
     Processor processor() {
         return processor;
+    }
+
+    /**
+     * Decided on first use, which comes after the processor is initialized: a dynamic processor names its
+     * category only then.
+     */
+    IncrementalCategory incrementalCategory() {
+        var category = incrementalCategory;
+        if (category == null) {
+            category = incrementalDeclarations.categoryOf(processor);
+            incrementalCategory = category;
+        }
+        return category;
     }
 
     Set<TypeElement> supportedAmong(Set<TypeElement> annotationTypes) {

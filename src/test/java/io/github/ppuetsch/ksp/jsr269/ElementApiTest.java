@@ -10,11 +10,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.ppuetsch.ksp.jsr269.probe.Settings;
 import io.github.ppuetsch.ksp.jsr269.probe.Tag;
+import io.github.ppuetsch.ksp.jsr269.probe.Tags;
+import io.github.ppuetsch.ksp.jsr269.probe.Unseen;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 import javax.annotation.processing.ProcessingEnvironment;
+import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.MirroredTypeException;
@@ -48,6 +51,11 @@ class ElementApiTest {
 
 			@Settings
 			class Defaults
+
+			annotation class Option(val label: String = "none", val level: Int = 2)
+
+			@Option(label = "set")
+			class WithOption
 
 			@Tag("one")
 			@Tag("two")
@@ -132,6 +140,24 @@ class ElementApiTest {
         assertEquals(List.of("one", "two"), Arrays.stream(tags).map(Tag::value).toList());
     }
 
+    /**
+     * As {@code javac} shows them, in sources and in the class files Kotlin writes; MapStruct relies on it
+     * for {@code @Mapping}.
+     */
+    @Test
+    void repeatedAnnotationsAppearInTheirContainer() {
+        final var mirrors =
+                inspect(environment -> typeElement(environment, "demo.Tagged").getAnnotationMirrors().stream()
+                        .map(Object::toString)
+                        .toList());
+
+        final var tag = Tag.class.getCanonicalName();
+        assertEquals(
+                List.of("@" + Tags.class.getCanonicalName() + "(value={@" + tag + "(value=\"one\"), @" + tag
+                        + "(value=\"two\")})"),
+                mirrors);
+    }
+
     @Test
     void docCommentsComeFromKDoc() {
         final var comment = inspect(environment ->
@@ -159,6 +185,145 @@ class ElementApiTest {
         assertTrue(answers.get(0));
         assertFalse(answers.get(1));
         assertFalse(answers.get(2));
+    }
+
+    /**
+     * KSP finds some JDK classes only under the Kotlin class they are mapped to; MapStruct, for example,
+     * looks up {@code java.lang.Iterable} by name.
+     */
+    @Test
+    void jdkClassesMappedToKotlinAreFoundByTheirJavaName() {
+        final var javaNames = List.of(
+                "java.lang.Iterable",
+                "java.util.Collection",
+                "java.util.Map",
+                "java.util.List",
+                "java.lang.Object",
+                "java.lang.String",
+                "java.util.stream.Stream");
+
+        final var foundNames = inspect(environment -> javaNames.stream()
+                .map(name -> environment.getElementUtils().getTypeElement(name))
+                .map(type ->
+                        type == null ? "not found" : type.getQualifiedName().toString())
+                .toList());
+
+        assertEquals(javaNames, foundNames);
+    }
+
+    @Test
+    void typesAndPackagesAreFoundInTheModuleOfAnyElement() {
+        final var found = inspect(environment -> {
+            final var elements = environment.getElementUtils();
+            final var module = elements.getModuleOf(typeElement(environment, "demo.Documented"));
+            return List.of(
+                    String.valueOf(elements.getTypeElement(module, "java.lang.Iterable")),
+                    String.valueOf(elements.getTypeElement(module, "demo.Documented")),
+                    String.valueOf(elements.getPackageElement(module, "demo")));
+        });
+
+        assertEquals(List.of("java.lang.Iterable", "demo.Documented", "demo"), found);
+    }
+
+    /**
+     * Immutables, for example, reads the defaults of {@code @Value.Style} from the annotation type itself.
+     */
+    @Test
+    void annotationMembersHaveTheirDefaultValues() {
+        final var members = List.of("name", "count", "size", "level", "aliases", "numbers", "type", "types", "tag");
+
+        final var defaults = inspect(environment -> {
+            final var settings = typeElement(environment, Settings.class.getCanonicalName());
+            return members.stream()
+                    .map(member -> String.valueOf(method(settings, member).getDefaultValue()))
+                    .toList();
+        });
+
+        assertEquals(
+                List.of(
+                        "\"unnamed\"",
+                        "0",
+                        "0L",
+                        Settings.Level.class.getCanonicalName() + ".LOW",
+                        "{}",
+                        "{}",
+                        "java.lang.Object.class",
+                        "{}",
+                        "@" + Tag.class.getCanonicalName() + "(value=\"default\")"),
+                defaults);
+    }
+
+    @Test
+    void annotationMembersNoSourceUsesHaveTheDefaultsOfTheAnnotationClass() {
+        final var members =
+                List.of("letter", "ratio", "primitive", "nothing", "array", "levels", "settings", "tags", "required");
+
+        final var defaults = inspect(environment -> {
+            final var unseen = typeElement(environment, Unseen.Defaults.class.getCanonicalName());
+            return members.stream()
+                    .map(member -> String.valueOf(method(unseen, member).getDefaultValue()))
+                    .toList();
+        });
+
+        final var level = Settings.Level.class.getCanonicalName();
+        final var tag = Tag.class.getCanonicalName();
+        assertEquals(
+                List.of(
+                        "'x'",
+                        "0.5",
+                        "int.class",
+                        "void.class",
+                        "java.lang.String[].class",
+                        "{" + level + ".HIGH, " + level + ".LOW}",
+                        "@" + Settings.class.getCanonicalName() + "(count=1)",
+                        "{@" + tag + "(value=\"first\"), @" + tag + "(value=\"second\")}",
+                        "null"),
+                defaults);
+    }
+
+    /**
+     * {@code javac} distinguishes the members of a nested default annotation that differ from their own
+     * defaults; reflection only tells which values equal them.
+     */
+    @Test
+    void annotationsInDefaultsListTheMembersThatDifferFromTheirDefaults() {
+        final var memberCounts = inspect(environment -> {
+            final var unseen = typeElement(environment, Unseen.Defaults.class.getCanonicalName());
+            final var settings = (AnnotationMirror)
+                    method(unseen, "settings").getDefaultValue().getValue();
+            final var withDefaults = environment.getElementUtils().getElementValuesWithDefaults(settings);
+            return List.of(settings.getElementValues().size(), withDefaults.size());
+        });
+
+        assertEquals(List.of(1, 9), memberCounts);
+    }
+
+    @Test
+    void methodsOutsideAnnotationsHaveNoDefaultValue() {
+        final var defaultValue = inspect(environment -> String.valueOf(
+                method(typeElement(environment, "demo.Documented"), "read").getDefaultValue()));
+
+        assertEquals("null", defaultValue);
+    }
+
+    /**
+     * MapStruct, for example, reads the defaults of {@code @Mapper} from the annotation type after finding
+     * the annotation on a mapper; the annotation class is not on the processor class path then.
+     */
+    @Test
+    void annotationMembersHaveTheDefaultsOfAUsageSeenBefore() {
+        final var defaults = inspect(environment -> {
+            final var optionType = typeElement(environment, "demo.WithOption").getAnnotationMirrors().stream()
+                    .map(mirror -> (TypeElement) mirror.getAnnotationType().asElement())
+                    .filter(type -> type.getQualifiedName().contentEquals("demo.Option"))
+                    .findFirst()
+                    .orElseThrow();
+            return List.of(
+                    String.valueOf(method(optionType, "label").getDefaultValue()),
+                    String.valueOf(method(optionType, "level").getDefaultValue()));
+        });
+
+        assertEquals(List.of("\"none\"", "2"), defaults);
     }
 
     /**

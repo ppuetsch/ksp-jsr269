@@ -28,17 +28,38 @@ import org.jspecify.annotations.Nullable;
 /**
  * Routes generated sources and resources to KSP's {@link CodeGenerator}.
  * <p>
- * Outputs are registered as <em>aggregating</em>: a metamodel class depends not only on its
- * entity, but also on its superclasses, embeddables, and the persistence unit as a whole.
- * Reading resources is not supported; the processor then falls back to the class path.
+ * Every processor gets a filer of its own, which registers the generated files with KSP according to the
+ * processor's {@link IncrementalCategory}. The names of the generated files are shared among them: no two
+ * processors may create the same file, as with {@code javac}. Reading resources is not supported; the
+ * processor then falls back to the class path.
  */
 final class KspFiler implements Filer {
 
     private final CodeGenerator codeGenerator;
-    private final Set<String> createdFiles = new HashSet<>();
+    private final Set<String> createdFiles;
+    private final Supplier<IncrementalCategory> incrementalCategory;
 
-    KspFiler(CodeGenerator codeGenerator) {
+    private KspFiler(
+            CodeGenerator codeGenerator, Set<String> createdFiles, Supplier<IncrementalCategory> incrementalCategory) {
         this.codeGenerator = codeGenerator;
+        this.createdFiles = createdFiles;
+        this.incrementalCategory = incrementalCategory;
+    }
+
+    /**
+     * The filer for code that is not one of the processors; what it generates is processed again on every
+     * change.
+     */
+    static KspFiler nonIncremental(CodeGenerator codeGenerator) {
+        return new KspFiler(codeGenerator, new HashSet<>(), () -> IncrementalCategory.NON_INCREMENTAL);
+    }
+
+    /**
+     * @param incrementalCategory asked when a file is created, so a dynamic processor can decide during its
+     *     initialization
+     */
+    KspFiler forProcessor(Supplier<IncrementalCategory> incrementalCategory) {
+        return new KspFiler(codeGenerator, createdFiles, incrementalCategory);
     }
 
     @Override
@@ -48,7 +69,7 @@ final class KspFiler implements Filer {
         final int lastDot = qualifiedName.lastIndexOf('.');
         final var packageName = lastDot < 0 ? "" : qualifiedName.substring(0, lastDot);
         final var simpleName = qualifiedName.substring(lastDot + 1);
-        final var dependencies = aggregatingDependencies(originatingElements);
+        final var dependencies = dependencies(originatingElements);
         return new GeneratedFile(
                 URI.create("ksp:///" + qualifiedName.replace('.', '/') + ".java"),
                 JavaFileObject.Kind.SOURCE,
@@ -71,7 +92,7 @@ final class KspFiler implements Filer {
         final var path =
                 packageName.isEmpty() ? relativeName.toString() : packageName.replace('.', '/') + '/' + relativeName;
         registerNewFile(path);
-        final var dependencies = aggregatingDependencies(originatingElements);
+        final var dependencies = dependencies(originatingElements);
         final int lastDot = path.lastIndexOf('.');
         final boolean hasExtension = lastDot > path.lastIndexOf('/');
         final var pathWithoutExtension = hasExtension ? path.substring(0, lastDot) : path;
@@ -100,15 +121,15 @@ final class KspFiler implements Filer {
         return slash < 0 ? name : name.substring(slash + 1);
     }
 
-    private static Dependencies aggregatingDependencies(Element... originatingElements) {
-        final var files = new LinkedHashSet<KSFile>();
+    private Dependencies dependencies(Element... originatingElements) {
+        final var originatingFiles = new LinkedHashSet<KSFile>();
         for (var element : originatingElements) {
             final var file = containingFile(element);
             if (file != null) {
-                files.add(file);
+                originatingFiles.add(file);
             }
         }
-        return new Dependencies(true, files.toArray(new KSFile[0]));
+        return incrementalCategory.get().dependencies(originatingFiles);
     }
 
     private static @Nullable KSFile containingFile(Element element) {

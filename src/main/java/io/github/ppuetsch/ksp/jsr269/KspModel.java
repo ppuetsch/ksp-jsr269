@@ -57,6 +57,7 @@ final class KspModel {
     private static final String JETBRAINS_NULLABLE = "org.jetbrains.annotations.Nullable";
     private static final String JAVA_TARGET = "java.lang.annotation.Target";
     private static final String KOTLIN_TARGET = "kotlin.annotation.Target";
+    private static final String REPEATABLE = "java.lang.annotation.Repeatable";
     private static final String FIELD_TARGET = "FIELD";
     private static final String PROPERTY_TARGET = "PROPERTY";
 
@@ -120,6 +121,12 @@ final class KspModel {
     private final IdentityHashMap<KSFunctionDeclaration, KspExecutableElement> executablesByFunction =
             new IdentityHashMap<>();
 
+    /**
+     * One usage of every annotation type the processors have seen in this round, by the Java name of the
+     * type: KSP knows the defaults of annotation members only for a usage.
+     */
+    private final Map<String, KSAnnotation> annotationUsagesByType = new HashMap<>();
+
     KspModel(Set<String> allOpenAnnotations) {
         this.allOpenAnnotations = Set.copyOf(allOpenAnnotations);
     }
@@ -133,6 +140,7 @@ final class KspModel {
         typeElements.clear();
         packageElements.clear();
         executablesByFunction.clear();
+        annotationUsagesByType.clear();
     }
 
     Resolver resolver() {
@@ -151,8 +159,22 @@ final class KspModel {
         if (cached != null) {
             return cached;
         }
-        final var declaration = resolver().getClassDeclarationByName(resolver().getKSNameFromString(javaQualifiedName));
+        final var declaration = classDeclarationByJavaName(javaQualifiedName);
         return declaration == null ? null : cache(new KspTypeElement(this, declaration, javaQualifiedName));
+    }
+
+    /**
+     * KSP finds some JDK classes, such as {@code java.lang.Iterable} or {@code java.util.Map}, only under the
+     * Kotlin class they are mapped to.
+     */
+    private @Nullable KSClassDeclaration classDeclarationByJavaName(String javaQualifiedName) {
+        final var javaName = resolver().getKSNameFromString(javaQualifiedName);
+        final var declaration = resolver().getClassDeclarationByName(javaName);
+        if (declaration != null) {
+            return declaration;
+        }
+        final var kotlinName = resolver().mapJavaNameToKotlin(javaName);
+        return kotlinName == null ? null : resolver().getClassDeclarationByName(kotlinName);
     }
 
     KspTypeElement typeElement(KSClassDeclaration declaration) {
@@ -519,7 +541,34 @@ final class KspModel {
     }
 
     List<AnnotationMirror> annotationMirrors(List<KSAnnotation> annotations) {
-        return annotations.stream().map(this::annotationMirror).toList();
+        return AnnotationContainers.withRepeatedInContainers(annotations.stream()
+                .map(annotation -> new AnnotationContainers.Usage(
+                        annotationMirror(annotation), () -> repeatableContainer(annotation)))
+                .toList());
+    }
+
+    private @Nullable DeclaredType repeatableContainer(KSAnnotation annotation) {
+        final var annotationClass = annotation.getAnnotationType().resolve().getDeclaration();
+        for (var metaAnnotation : annotationsOf(annotationClass)) {
+            if (REPEATABLE.equals(annotationClassName(metaAnnotation))) {
+                return containerNamedBy(metaAnnotation);
+            }
+        }
+        return null;
+    }
+
+    private @Nullable DeclaredType containerNamedBy(KSAnnotation repeatable) {
+        for (var argument : repeatable.getArguments()) {
+            final var argumentName = argument.getName();
+            final boolean isValue =
+                    argumentName == null || argumentName.asString().equals("value");
+            if (isValue
+                    && argument.getValue() instanceof KSType containerType
+                    && classLiteral(javaType(containerType, null, false)) instanceof DeclaredType declared) {
+                return declared;
+            }
+        }
+        return null;
     }
 
     boolean hasAnnotation(KSAnnotated annotated, String qualifiedName) {
@@ -538,7 +587,29 @@ final class KspModel {
     AnnotationMirror annotationMirror(KSAnnotation annotation) {
         final var annotationType =
                 (DeclaredType) javaType(annotation.getAnnotationType().resolve(), null, true);
+        final var annotationTypeName =
+                ((TypeElement) annotationType.asElement()).getQualifiedName().toString();
+        annotationUsagesByType.putIfAbsent(annotationTypeName, annotation);
         return new KspAnnotationMirror(annotationType, () -> annotationValues(annotation, annotationType));
+    }
+
+    /**
+     * Processors usually ask for the defaults of an annotation type they found used, as MapStruct does for
+     * {@code @Mapper}; the usage then carries them. Without a usage, the annotation class on the processor
+     * class path is the remaining source.
+     */
+    @Nullable AnnotationValue annotationDefault(TypeElement annotationType, String memberName) {
+        final var usage =
+                annotationUsagesByType.get(annotationType.getQualifiedName().toString());
+        if (usage != null) {
+            for (var argument : usage.getDefaultArguments()) {
+                final var argumentName = argument.getName();
+                if (argumentName != null && argumentName.asString().equals(memberName)) {
+                    return annotationValue(argument.getValue());
+                }
+            }
+        }
+        return AnnotationDefaults.defaultValue(this, annotationType, memberName);
     }
 
     private KspAnnotationMirror.Values annotationValues(KSAnnotation annotation, DeclaredType annotationType) {

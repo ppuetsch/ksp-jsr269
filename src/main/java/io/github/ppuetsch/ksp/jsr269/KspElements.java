@@ -72,6 +72,21 @@ final class KspElements implements Elements {
         return roundsFinished ? model.cachedTypeElement(qualifiedName) : model.typeElement(qualifiedName);
     }
 
+    /**
+     * All sources and libraries form the one module KSP compiles, so every type is visible in it. The
+     * inherited default answers {@code null}; MapStruct, for example, looks up types through the module of
+     * the mapper.
+     */
+    @Override
+    public @Nullable TypeElement getTypeElement(ModuleElement module, CharSequence name) {
+        return getTypeElement(name);
+    }
+
+    @Override
+    public @Nullable PackageElement getPackageElement(ModuleElement module, CharSequence name) {
+        return getPackageElement(name);
+    }
+
     @Override
     public Map<? extends ExecutableElement, ? extends AnnotationValue> getElementValuesWithDefaults(
             AnnotationMirror annotation) {

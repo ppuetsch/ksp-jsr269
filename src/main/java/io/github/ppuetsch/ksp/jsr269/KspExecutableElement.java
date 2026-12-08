@@ -153,7 +153,8 @@ final class KspExecutableElement extends AbstractKspElement implements Executabl
 
     @Override
     public @Nullable AnnotationValue getDefaultValue() {
-        return null;
+        final boolean isAnnotationMember = owner.getKind() == ElementKind.ANNOTATION_TYPE;
+        return isAnnotationMember ? model.annotationDefault(owner, spec.name()) : null;
     }
 
     @Override
