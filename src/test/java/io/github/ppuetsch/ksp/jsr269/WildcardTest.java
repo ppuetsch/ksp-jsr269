@@ -67,4 +67,31 @@ class WildcardTest {
         final var shelf = result.generatedJava("demo._Shelf");
         assertTrue(shelf.contains("addBooks(@Nonnull List<? extends Book> books)"), shelf);
     }
+
+    @Test
+    void annotationsCarryingAnAllOpenAnnotationOpenClassesAtAnyDepth() {
+        final var stereotypes = """
+				package demo
+
+				@Target(AnnotationTarget.ANNOTATION_CLASS)
+				annotation class Opening
+
+				@Opening
+				@Target(AnnotationTarget.ANNOTATION_CLASS, AnnotationTarget.CLASS)
+				annotation class Stereotype
+
+				@Stereotype
+				@MustBeDocumented
+				annotation class Special
+				""";
+        final var result = new KspCompilation(workingDirectory)
+                .source("demo/Stereotypes.kt", stereotypes)
+                .source("demo/Shelf.kt", SOURCES.replace("@Entity\nclass Book(", "@Entity @Special\nclass Book("))
+                .option(BridgeOptions.ALL_OPEN_ANNOTATIONS, "demo.Opening")
+                .run(new Jsr269SymbolProcessorProvider());
+
+        assertEquals(List.of(), result.errors());
+        final var shelf = result.generatedJava("demo._Shelf");
+        assertTrue(shelf.contains("addBooks(@Nonnull List<? extends Book> books)"), shelf);
+    }
 }

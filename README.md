@@ -36,17 +36,30 @@ Documentation for every release: **[ksp-jsr269.readthedocs.io](https://ksp-jsr26
 
 ## Usage
 
-Add ksp-jsr269 and the annotation processors to the `ksp` configuration:
+Apply the Gradle plugin next to KSP, and add the annotation processors to the `ksp` configuration:
 
 ```kotlin
 plugins {
     kotlin("jvm") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.16"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.3.0"
 }
 
 dependencies {
-    ksp("io.github.ppuetsch:ksp-jsr269:0.2.2")
     ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3") // any JSR 269 annotation processor
+}
+```
+
+The plugin adds ksp-jsr269 of its own version wherever KSP has processors to run, and passes the annotations of the
+Kotlin allopen plugin, the presets of `plugin.spring` included, on to it (`jsr269.allOpenAnnotations`, below). It
+resolves from the Gradle Plugin Portal like any other plugin.
+
+Without the plugin, ksp-jsr269 goes into the `ksp` configuration next to the processors:
+
+```kotlin
+dependencies {
+    ksp("io.github.ppuetsch:ksp-jsr269:0.3.0")
+    ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3")
 }
 ```
 
@@ -60,9 +73,9 @@ Processor options go into `ksp { arg("name", "value") }`, the counterpart of `ja
 | Option | Meaning |
 |---|---|
 | `jsr269.processors` | Comma-separated class names of the processors to run. Without it, every processor registered on the KSP classpath runs. |
-| `jsr269.allOpenAnnotations` | Comma-separated annotations the Kotlin allopen plugin is configured with (including presets such as `plugin.spring` or `plugin.jpa`). KSP sees classes as declared, but the plugin makes them open in the class file, which changes the signatures Kotlin generates (`List<? extends Book>` instead of `List<Book>`). |
+| `jsr269.allOpenAnnotations` | Comma-separated annotations the Kotlin allopen plugin is configured with (including presets such as `plugin.spring`). KSP sees classes as declared, but the plugin makes them open in the class file, which changes the signatures Kotlin generates (`List<? extends Book>` instead of `List<Book>`). The Gradle plugin sets it from the allopen configuration. |
 
-For example, for JPA entities opened by the allopen plugin:
+For example, for JPA entities opened by the allopen plugin, in a build without the Gradle plugin:
 
 ```kotlin
 allOpen {
@@ -110,7 +123,7 @@ full rebuild then.
   Hibernate's `entity/index`, end up next to those of `CLASS_OUTPUT`, and so on the classpath.
 - Processors that use `javac` internals or the compiler tree API (`com.sun.source`, as Lombok does) cannot run.
 - `suspend` functions and extension functions and properties are not shown to processors.
-- The allopen plugin's annotations have to be repeated as `jsr269.allOpenAnnotations`.
+- Without the Gradle plugin, the allopen plugin's annotations have to be repeated as `jsr269.allOpenAnnotations`.
 - Annotation members have their default values from the usages of the annotation in the sources; for an annotation type
   that is used nowhere, they are read from the annotation class on the KSP classpath.
 - Repeatable annotations declared in Kotlin (`kotlin.annotation.Repeatable`) are not put into their container.
@@ -134,6 +147,8 @@ Please report processors that fail or behave differently than under kapt as an i
     descriptions, nested groups, collections, enums and a deprecated property
   - [QueryDSL](https://github.com/OpenFeign/querydsl) (the maintained OpenFeign fork): query types for JPA entities with
     an embeddable, a mapped superclass, associations and an element collection, used to build predicates
+- The Gradle plugin's tests apply it with the Kotlin, KSP and allopen plugins, and a functional test builds a Kotlin
+  project with MapStruct that declares nothing but the processor.
 - The unit tests run KSP in-process: the Java view of Kotlin declarations is checked against `javap` output of the
   Kotlin compiler, and a test processor checks round semantics, the element API, type relations and, with KSP's
   incremental mode, which sources are processed again after a change for each incremental category.

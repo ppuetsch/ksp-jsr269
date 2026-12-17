@@ -17,7 +17,8 @@ import com.google.devtools.ksp.processing.SymbolProcessorProvider;
  * <p>The processors see Kotlin declarations the way {@code javac} sees the class files the Kotlin compiler
  * produces, as with kapt: properties are fields with getters and setters, Kotlin types are their Java
  * counterparts, and declaration-site variance appears as wildcards. If the Kotlin allopen plugin is used,
- * its annotations must be repeated in the KSP option {@code jsr269.allOpenAnnotations}.
+ * its annotations must be repeated in the KSP option {@code jsr269.allOpenAnnotations}, as the Gradle
+ * plugin {@code io.github.ppuetsch.ksp-jsr269} does.
  *
  * <p>Processing is as incremental as the processors declare for Gradle in
  * {@code META-INF/gradle/incremental.annotation.processors}: the files an isolating processor generates
