@@ -47,6 +47,7 @@ jobs:
         with:
           subject-path: |
             build/libs/*.jar
+            gradle-plugin/build/libs/*.jar
             build/reports/sbom/*.cdx.json
       # Stops after Central validated the bundle: releases there are permanent, so a person presses "Publish"
       # on https://central.sonatype.com/publishing/deployments.
