@@ -19,6 +19,7 @@ import java.util.function.Function;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.MirroredTypeException;
 import javax.lang.model.type.MirroredTypesException;
@@ -77,6 +78,8 @@ class ElementApiTest {
 				fun first()
 				fun second()
 			}
+
+			interface Notes : jakarta.data.repository.CrudRepository<String, Long>
 			""";
 
     @TempDir
@@ -223,6 +226,54 @@ class ElementApiTest {
         });
 
         assertEquals(List.of("java.lang.Iterable", "demo.Documented", "demo"), found);
+    }
+
+    /**
+     * Hibernate Processor, for example, leaves out the null check of an inherited {@code deleteById(@Nonnull K)}
+     * when it does not see the annotation.
+     */
+    @Test
+    void parametersOfLibraryMethodsCarryTheirAnnotations() {
+        final var annotations = inspect(environment -> {
+            final var repository = typeElement(environment, "jakarta.data.repository.BasicRepository");
+            return method(repository, "deleteById").getParameters().get(0).getAnnotationMirrors().stream()
+                    .map(mirror -> mirror.getAnnotationType().toString())
+                    .toList();
+        });
+
+        assertEquals(List.of("jakarta.data.repository.By", "jakarta.annotation.Nonnull"), annotations);
+    }
+
+    /**
+     * Hibernate Processor implements a repository only if every inherited method is either default or one it can
+     * implement: Quarkus' {@code RecordRepository} inherits {@code insert} as a default method from a class file.
+     */
+    @Test
+    void defaultMethodsOfLibraryInterfacesAreDefault() {
+        final var reversed = inspect(environment -> {
+            final var comparator = typeElement(environment, "java.util.Comparator");
+            final var method = method(comparator, "reversed");
+            return List.of(method.isDefault(), method.getModifiers().contains(Modifier.DEFAULT));
+        });
+
+        assertEquals(List.of(true, true), reversed);
+    }
+
+    @Test
+    void inheritedParametersOfLibraryMethodsCarryTheirAnnotations() {
+        final var annotations = inspect(environment -> {
+            final var notes = typeElement(environment, "demo.Notes");
+            final var deleteById = environment.getElementUtils().getAllMembers(notes).stream()
+                    .filter(member -> member.getSimpleName().contentEquals("deleteById"))
+                    .map(ExecutableElement.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            return deleteById.getParameters().get(0).getAnnotationMirrors().stream()
+                    .map(mirror -> mirror.getAnnotationType().toString())
+                    .toList();
+        });
+
+        assertEquals(List.of("jakarta.data.repository.By", "jakarta.annotation.Nonnull"), annotations);
     }
 
     /**
