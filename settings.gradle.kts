@@ -12,3 +12,20 @@ listOf("hibernate", "mapstruct", "immutables").forEach { processor ->
     include(":integration-tests:$processor:with-ksp")
     include(":integration-tests:$processor:with-kapt")
 }
+
+// The compatibility workflow builds the integration tests against other versions: -Pcompatibility.hibernate=7.0.5.Final
+// replaces the catalog version "hibernate", and so on for every version of gradle/libs.versions.toml.
+val compatibilityPrefix = "compatibility."
+
+dependencyResolutionManagement {
+    // frees the name "libs", which Gradle otherwise fills from gradle/libs.versions.toml before any override
+    defaultLibrariesExtensionName = "unusedDefaultCatalog"
+    versionCatalogs {
+        create("libs") {
+            from(files("gradle/libs.versions.toml"))
+            providers.gradlePropertiesPrefixedBy(compatibilityPrefix).get().forEach { (property, version) ->
+                version(property.removePrefix(compatibilityPrefix), version)
+            }
+        }
+    }
+}

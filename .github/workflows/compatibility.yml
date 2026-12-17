@@ -1,0 +1,108 @@
+name: Compatibility
+
+# Builds the integration tests against every Kotlin release since 2.2.0, combined with every KSP, MapStruct and
+# Hibernate release of the last 18 months (see scripts/compatibility_matrix.py), and publishes the result as
+# COMPATIBILITY.md and the "works with" badges on the compatibility-report branch.
+
+on:
+  schedule:
+    - cron: "23 3 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/compatibility.yml
+      - scripts/compatibility_*.py
+      - scripts/maven_versions.py
+      - settings.gradle.kts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find the releases to build against
+        id: plan
+        run: echo "matrix=$(python3 scripts/compatibility_matrix.py --plan compatibility/plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compatibility-plan
+          path: compatibility/plan.json
+
+  build:
+    name: Kotlin ${{ matrix.kotlin }}, ${{ matrix.axis }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compatibility-plan
+          path: compatibility
+      - name: Compare KSP with kapt for every planned version
+        env:
+          KOTLIN: ${{ matrix.kotlin }}
+          AXIS: ${{ matrix.axis }}
+        run: >-
+          python3 scripts/compatibility_run.py --plan compatibility/plan.json --kotlin "$KOTLIN" --axis "$AXIS"
+          --output "compatibility/results/results-$KOTLIN-${AXIS// /-}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: compatibility-results-${{ matrix.kotlin }}-${{ strategy.job-index }}
+          path: compatibility/results
+
+  report:
+    name: Report
+    needs: build
+    if: always() && needs.build.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      # pushes COMPATIBILITY.md and the badges to the compatibility-report branch
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: compatibility-results-*
+          path: compatibility/results
+          merge-multiple: true
+      - name: Write COMPATIBILITY.md and the badges
+        run: python3 scripts/compatibility_report.py --results compatibility/results --output compatibility/report >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compatibility-report
+          path: compatibility/report
+      - name: Publish on the compatibility-report branch
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        working-directory: compatibility/report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git init -q -b compatibility-report
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Compatibility report of $RUN_URL"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${REPOSITORY}.git" compatibility-report

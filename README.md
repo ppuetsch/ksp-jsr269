@@ -10,14 +10,18 @@
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.ppuetsch/ksp-jsr269)](https://central.sonatype.com/artifact/io.github.ppuetsch/ksp-jsr269)
 [![Release](https://img.shields.io/github/v/release/ppuetsch/ksp-jsr269?sort=semver)](https://github.com/ppuetsch/ksp-jsr269/releases/latest)
 [![Java](https://img.shields.io/badge/Java-17%2B-orange?logo=openjdk)](https://openjdk.org/projects/jdk/17/)
-[![KSP](https://img.shields.io/badge/KSP-2.3-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/ksp-overview.html)
 [![License](https://img.shields.io/github/license/ppuetsch/ksp-jsr269)](LICENSE)
+
+[![works with Kotlin](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fkotlin.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with KSP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fksp.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with Hibernate](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fhibernate.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with MapStruct](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fmapstruct.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 
 Runs Java annotation processors (JSR 269) on Kotlin sources through [KSP](https://kotlinlang.org/docs/ksp-overview.html),
 without kapt.
 
 kapt runs annotation processors by first generating Java stubs for all Kotlin sources and compiling them with `javac`.
-KSP reads Kotlin directly and is usually much faster, but only processors written for KSP run under it. ksp-jsr269 is a
+KSP reads Kotlin directly, without stubs, but only processors written for KSP run under it. ksp-jsr269 is a
 KSP processor that implements the JSR 269 API (`javax.annotation.processing` and `javax.lang.model`) on top of KSP, so
 existing annotation processors run under KSP unchanged.
 
@@ -124,6 +128,32 @@ Please report processors that fail or behave differently than under kapt as an i
 - The unit tests run KSP in-process: the Java view of Kotlin declarations is checked against `javap` output of the
   Kotlin compiler, and a test processor checks round semantics, the element API, type relations and, with KSP's
   incremental mode, which sources are processed again after a change for each incremental category.
+- Every week, the [compatibility workflow](.github/workflows/compatibility.yml) repeats the comparison with kapt for
+  every Kotlin release since 2.2.0, combined with every KSP, MapStruct and Hibernate release of the last 18 months
+  (about 2,000 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
+  "works with" badges above. Locally, one combination builds with, for example,
+  `./gradlew --dependency-verification=off --write-locks -Pcompatibility.kotlin=2.2.10 -Pcompatibility.hibernate=7.1.0.Final :integration-tests:hibernate:with-ksp:compareWithKapt`
+  (each `-Pcompatibility.<name>` replaces that version of `gradle/libs.versions.toml`; `ksp-gradle-plugin` is the KSP
+  the integration tests run under).
+
+## Performance
+
+`scripts/benchmark.py` generates 300 entities with Jakarta Data repositories for Hibernate Processor and 300 mappers
+for MapStruct, and builds each through kapt and through ksp-jsr269 (median of five builds in a warm Gradle daemon;
+Intel Core Ultra 9 285H, Windows 11, JDK 25, Kotlin 2.5.0, KSP 2.3.16; both generate identical sources):
+
+| | kapt | ksp-jsr269 |
+|---|---|---|
+| Hibernate Processor, whole build | 16.4 s | 15.0 s |
+| MapStruct, whole build | 17.4 s | 13.7 s |
+| Hibernate Processor, annotation processing only | 9.1 s | 11.1 s |
+| MapStruct, annotation processing only | 12.9 s | 7.7 s |
+
+The whole build is stub generation, annotation processing and Kotlin and Java compilation under kapt, and annotation
+processing and compilation under KSP. The gain comes from leaving out kapt's stubs, not from faster processors: the
+bridge builds the `javax.lang.model` view from KSP's symbols, and a processor that reads much of it, as Hibernate
+Processor does, takes about as long as under kapt. Expect builds 10 to 30 % faster, not the speed of processors
+written for KSP.
 
 ## Build
 
@@ -140,6 +170,7 @@ unit tests on a Java 17 runtime, as one CI leg does.
 ./gradlew sonar                   # SonarCloud analysis; needs SONAR_TOKEN
 python scripts/vulnerable_locks.py      # locked dependencies (incl. build tools) with known vulnerabilities (OSV)
 python scripts/outdated_versions.py     # catalog entries and Gradle wrapper with a newer release
+python scripts/benchmark.py             # build times of kapt and ksp-jsr269 on generated sources
 ```
 
 `build` fails on any of these:

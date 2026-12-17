@@ -13,22 +13,25 @@ import re
 import sys
 import tomllib
 import urllib.request
-import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-MAVEN_CENTRAL = "https://repo1.maven.org/maven2/"
-GRADLE_PLUGIN_PORTAL = "https://plugins.gradle.org/m2/"
+from maven_versions import (
+    GRADLE_PLUGIN_PORTAL,
+    MAVEN_CENTRAL,
+    Coordinate,
+    Version,
+    is_pre_release,
+    published_versions,
+    version_key,
+)
+
 GRADLE_CURRENT_RELEASE_URL = "https://services.gradle.org/versions/current"
 VERSION_CATALOG = "gradle/libs.versions.toml"
 SECURITY_FLOOR_PREFIX = "floor-"
 WRAPPER_PROPERTIES = "gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_VERSION_PATTERN = re.compile(r"gradle-([\d.]+)-(?:bin|all)\.zip")
-PRE_RELEASE_PATTERN = re.compile(r"(alpha|beta|rc|cr|m\d|milestone|snapshot|dev|eap|preview|-android)", re.IGNORECASE)
-NUMBER_PATTERN = re.compile(r"\d+|[a-zA-Z]+")
-VERSION_KEY_LENGTH = 10
-END_OF_VERSION = (1, -1)
 # versions the build script passes to a plugin directly, so that the catalog names no module for them
 TOOL_COORDINATES = {
     "ktlint-engine": "com.pinterest.ktlint:ktlint-cli",
@@ -38,8 +41,6 @@ TOOL_COORDINATES = {
 }
 
 type VersionRef = str
-type Version = str
-type Coordinate = str
 type Catalog = dict[str, dict[str, object]]
 
 
@@ -113,7 +114,6 @@ def add_entry(
         entries[version_ref] = CatalogEntry(version_ref, versions[version_ref], coordinate_of(declaration), repository)
 
 
-
 def coordinate_of_library(declaration: dict[str, object]) -> Coordinate:
     return str(declaration["module"])
 
@@ -126,18 +126,10 @@ def coordinate_of_plugin(declaration: dict[str, object]) -> Coordinate:
 def latest_release(entry: CatalogEntry) -> Version | None:
     candidates = [
         version
-        for version in published_versions(entry.repository, entry.coordinate)
+        for version in published_versions(entry.coordinate, entry.repository)
         if entry.ist_vorabversion() or not is_pre_release(version)
     ]
     return max(candidates, key=version_key, default=None)
-
-
-def published_versions(repository: str, coordinate: Coordinate) -> list[Version]:
-    group, artifact = coordinate.split(":")
-    url = f"{repository}{group.replace('.', '/')}/{artifact}/maven-metadata.xml"
-    with urllib.request.urlopen(url) as response:
-        metadata = ElementTree.parse(response)
-    return [element.text for element in metadata.iterfind("versioning/versions/version") if element.text]
 
 
 def wrapper_update(project: Path) -> list[Update]:
@@ -150,19 +142,6 @@ def wrapper_update(project: Path) -> list[Update]:
         latest = str(json.load(response)["version"])
     is_newer = version_key(latest) > version_key(current)
     return [Update("gradle-wrapper", current, latest)] if is_newer else []
-
-
-def is_pre_release(version: Version) -> bool:
-    return PRE_RELEASE_PATTERN.search(version) is not None
-
-
-def version_key(version: Version) -> tuple[tuple[int, int | str], ...]:
-    """Numbers compare numerically; a qualifier sorts before the end of a version, so 8.0.0.CR2 comes before 8.0.0."""
-    parts: list[tuple[int, int | str]] = [
-        (1, int(part)) if part.isdigit() else (0, part.lower()) for part in NUMBER_PATTERN.findall(version)
-    ]
-    padding: list[tuple[int, int | str]] = [END_OF_VERSION] * (VERSION_KEY_LENGTH - len(parts))
-    return tuple(parts + padding)
 
 
 def report(updates: list[Update]) -> None:

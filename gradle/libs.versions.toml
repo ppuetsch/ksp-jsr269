@@ -1,6 +1,9 @@
 [versions]
 kotlin = "2.5.0"
+# the KSP API the bridge compiles against, and the KSP Gradle plugin the integration tests run it under; the
+# compatibility workflow changes only the latter
 ksp = "2.3.16"
+ksp-gradle-plugin = "2.3.16"
 # the annotation processor the integration tests bridge, and compare against kapt
 hibernate = "8.0.0.CR3"
 jakarta-data = "1.1.0-M4"
@@ -61,7 +64,7 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-jpa = { id = "org.jetbrains.kotlin.plugin.jpa", version.ref = "kotlin" }
 kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "kotlin" }
 kotlin-kapt = { id = "org.jetbrains.kotlin.kapt", version.ref = "kotlin" }
-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp-gradle-plugin" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-gradle" }
 dependency-check = { id = "org.owasp.dependencycheck", version.ref = "dependency-check" }
