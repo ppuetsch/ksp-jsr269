@@ -15,13 +15,13 @@ unchanged, and a project that already uses KSP can drop kapt altogether.</p>
 <p>Add the bridge and the annotation processors to the {@code ksp} configuration:</p>
 <pre>{@code
 plugins {
-    kotlin("jvm") version "2.4.21"
-    id("com.google.devtools.ksp") version "2.3.15"
+    kotlin("jvm") version "2.5.0"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 dependencies {
-    ksp("io.github.ppuetsch:ksp-jsr269:0.2.0")
-    ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR2") // any JSR 269 processor
+    ksp("io.github.ppuetsch:ksp-jsr269:0.2.1")
+    ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3") // any JSR 269 processor
 }
 }</pre>
 <p>The generated Java sources end up in {@code build/generated/ksp/main/java} and are compiled with the Kotlin

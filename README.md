@@ -39,7 +39,7 @@ plugins {
 }
 
 dependencies {
-    ksp("io.github.ppuetsch:ksp-jsr269:0.2.0")
+    ksp("io.github.ppuetsch:ksp-jsr269:0.2.1")
     ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3") // any JSR 269 annotation processor
 }
 ```
@@ -197,8 +197,8 @@ Each release carries the jars, their PGP signatures, a CycloneDX SBOM and the pu
 
 ```
 gpg --import signing-key.asc
-gpg --verify ksp-jsr269-0.2.0.jar.asc ksp-jsr269-0.2.0.jar
-gh attestation verify ksp-jsr269-0.2.0.jar --repo ppuetsch/ksp-jsr269
+gpg --verify ksp-jsr269-0.2.1.jar.asc ksp-jsr269-0.2.1.jar
+gh attestation verify ksp-jsr269-0.2.1.jar --repo ppuetsch/ksp-jsr269
 ```
 
 ## License
