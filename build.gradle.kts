@@ -67,8 +67,8 @@ val testJavaVersion = providers.gradleProperty("testJavaVersion").map(String::to
 
 // The coverage measured when the thresholds were introduced, so it can only go up. Unit tests only: the
 // integration tests run KSP inside the Gradle daemon, where JaCoCo does not see it.
-val minimumLineCoverage = "0.76".toBigDecimal()
-val minimumBranchCoverage = "0.57".toBigDecimal()
+val minimumLineCoverage = "0.89".toBigDecimal()
+val minimumBranchCoverage = "0.74".toBigDecimal()
 
 val minimumMutationScorePercent = 85
 

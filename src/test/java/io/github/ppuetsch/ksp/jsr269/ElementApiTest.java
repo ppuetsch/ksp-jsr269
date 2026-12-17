@@ -156,8 +156,7 @@ class ElementApiTest {
 
         final var tag = Tag.class.getCanonicalName();
         assertEquals(
-                List.of("@" + Tags.class.getCanonicalName() + "(value={@" + tag + "(value=\"one\"), @" + tag
-                        + "(value=\"two\")})"),
+                List.of("@" + Tags.class.getCanonicalName() + "({@" + tag + "(\"one\"), @" + tag + "(\"two\")})"),
                 mirrors);
     }
 
@@ -300,7 +299,7 @@ class ElementApiTest {
                         "{}",
                         "java.lang.Object.class",
                         "{}",
-                        "@" + Tag.class.getCanonicalName() + "(value=\"default\")"),
+                        "@" + Tag.class.getCanonicalName() + "(\"default\")"),
                 defaults);
     }
 
@@ -327,7 +326,7 @@ class ElementApiTest {
                         "java.lang.String[].class",
                         "{" + level + ".HIGH, " + level + ".LOW}",
                         "@" + Settings.class.getCanonicalName() + "(count=1)",
-                        "{@" + tag + "(value=\"first\"), @" + tag + "(value=\"second\")}",
+                        "{@" + tag + "(\"first\"), @" + tag + "(\"second\")}",
                         "null"),
                 defaults);
     }

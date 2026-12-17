@@ -8,6 +8,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration;
 import com.google.devtools.ksp.symbol.KSDeclaration;
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration;
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration;
+import com.google.devtools.ksp.symbol.KSTypeParameter;
 import com.google.devtools.ksp.symbol.KSValueParameter;
 import com.google.devtools.ksp.symbol.Origin;
 import java.util.ArrayList;
@@ -282,7 +283,7 @@ final class MemberCollector {
                         modifiers,
                         returnType,
                         () -> parameterSpecs(parameters, descriptor.get(), kotlin),
-                        function.getTypeParameters(),
+                        ownTypeParameters(function, constructor, kotlin),
                         () -> kotlin
                                 ? withNullability(
                                         model.annotationMirrors(function),
@@ -313,6 +314,15 @@ final class MemberCollector {
                 && !modifiers.contains(Modifier.PRIVATE)
                 && owner.getKind().isInterface();
         return modifiers.contains(Modifier.DEFAULT) || javaDefaultWithBody;
+    }
+
+    /**
+     * KSP lists the type parameters of the class for a Kotlin constructor; in the class file, and so for javac,
+     * a constructor declares none of its own.
+     */
+    private static List<KSTypeParameter> ownTypeParameters(
+            KSFunctionDeclaration function, boolean constructor, boolean kotlin) {
+        return constructor && kotlin ? List.of() : function.getTypeParameters();
     }
 
     private List<KspExecutableElement.ParameterSpec> parameterSpecs(

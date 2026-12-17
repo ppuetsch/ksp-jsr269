@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
@@ -60,6 +61,7 @@ final class KspModel {
     private static final String REPEATABLE = "java.lang.annotation.Repeatable";
     private static final String FIELD_TARGET = "FIELD";
     private static final String PROPERTY_TARGET = "PROPERTY";
+    private static final Pattern KSP_ERROR_TYPE_NAME = Pattern.compile("<ERROR TYPE: (.*)>");
 
     private static final Map<String, TypeKind> KOTLIN_PRIMITIVES = Map.of(
             "kotlin.Boolean", TypeKind.BOOLEAN,
@@ -381,6 +383,15 @@ final class KspModel {
     }
 
     /**
+     * KSP names an unresolved type {@code <ERROR TYPE: Name>}, javac as written in the source: processors use that
+     * name to refer to a type that a later round generates.
+     */
+    static String unresolvedName(String kspName) {
+        final var matcher = KSP_ERROR_TYPE_NAME.matcher(kspName);
+        return matcher.matches() ? matcher.group(1) : kspName;
+    }
+
+    /**
      * Maps a Kotlin type to the Java type javac would see.
      *
      * @param descriptor the JVM descriptor of this exact position, when known: it decides
@@ -389,7 +400,8 @@ final class KspModel {
      */
     TypeMirror javaType(KSType type, @Nullable String descriptor, boolean typeArgument) {
         if (type.isError()) {
-            return new KspErrorType(type.getDeclaration().getSimpleName().asString());
+            return new KspErrorType(
+                    unresolvedName(type.getDeclaration().getSimpleName().asString()));
         }
         if (descriptor != null) {
             final var primitiveKind = JvmDescriptors.primitiveKind(descriptor);

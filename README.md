@@ -147,7 +147,7 @@ python scripts/outdated_versions.py     # catalog entries and Gradle wrapper wit
 - a failing unit or integration test, or a difference between the sources generated through KSP and through kapt
 - a compiler warning (`-Xlint:all -Werror`), an Error Prone or NullAway finding, a Javadoc problem
 - a formatting difference (Spotless)
-- line coverage below 76 % or branch coverage below 57 % (JaCoCo, unit tests only)
+- line coverage below 89 % or branch coverage below 74 % (JaCoCo, unit tests only)
 
 CI runs this on Linux and Windows, with the unit tests on Java 17 and 25, plus PIT (mutation score at least 85 %), the
 documentation, CodeQL, OpenSSF Scorecard, the OWASP dependency check and SonarCloud. Findings go to GitHub code scanning;

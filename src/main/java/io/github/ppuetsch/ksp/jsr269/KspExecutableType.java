@@ -61,6 +61,15 @@ final class KspExecutableType extends AbstractKspType implements ExecutableType 
 
     @Override
     public String toString() {
-        return parameterTypes.stream().map(TypeMirror::toString).collect(joining(",", "(", ")")) + returnType;
+        return typeVariablePrefix(typeVariables)
+                + parameterTypes.stream().map(TypeMirror::toString).collect(joining(",", "(", ")"))
+                + returnType;
+    }
+
+    /** javac writes the type variables of a generic method first, as in {@code <R>map(R)}. */
+    static String typeVariablePrefix(List<?> typeVariables) {
+        return typeVariables.isEmpty()
+                ? ""
+                : typeVariables.stream().map(Object::toString).collect(joining(",", "<", ">"));
     }
 }
