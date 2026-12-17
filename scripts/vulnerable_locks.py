@@ -1,13 +1,16 @@
 """Lists locked Maven dependencies with known vulnerabilities according to OSV.
 
-Scorecard checks the Gradle lockfiles with OSV; this script shows the same findings locally, together with the
-first versions that fix them, so that they can be raised with a security floor in build.gradle.kts.
+Scorecard checks the Gradle lockfiles and gradle/verification-metadata.xml with OSV; this script shows the same
+findings locally, together with the first versions that fix them, so that they can be raised with a security floor in
+build.gradle.kts. The verification metadata also lists versions Gradle only downloaded to resolve a conflict, and
+artifacts of configurations that cannot be locked, such as the ones Spotless resolves.
 """
 
 import io
 import json
 import sys
 import urllib.request
+import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,6 +18,8 @@ from typing import Any
 OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch"
 OSV_VULNERABILITY_URL = "https://api.osv.dev/v1/vulns/"
 LOCKFILE_PATTERN = "**/*.lockfile"
+VERIFICATION_METADATA = "gradle/verification-metadata.xml"
+VERIFICATION_NAMESPACE = {"verification": "https://schema.gradle.org/dependency-verification"}
 BUILD_OUTPUT_DIRECTORY = "build"
 OSV_BATCH_LIMIT = 1000
 
@@ -52,6 +57,7 @@ def locked_dependencies(project: Path) -> list[LockedDependency]:
     for lockfile in project.glob(LOCKFILE_PATTERN):
         if BUILD_OUTPUT_DIRECTORY not in lockfile.relative_to(project).parts:
             unique.update(entries_of(lockfile))
+    unique.update(verified_components(project / VERIFICATION_METADATA))
     return sorted(unique, key=lambda dependency: (dependency.coordinate, dependency.version))
 
 
@@ -64,6 +70,16 @@ def entries_of(lockfile: Path) -> list[LockedDependency]:
         group, artifact, version = line.split("=")[0].split(":")
         entries.append(LockedDependency(f"{group}:{artifact}", version))
     return entries
+
+
+def verified_components(metadata: Path) -> list[LockedDependency]:
+    if not metadata.exists():
+        return []
+    components = ElementTree.parse(metadata).iterfind(".//verification:component", VERIFICATION_NAMESPACE)
+    return [
+        LockedDependency(f"{component.get('group')}:{component.get('name')}", str(component.get("version")))
+        for component in components
+    ]
 
 
 def vulnerabilities_of(dependencies: list[LockedDependency]) -> list[Finding]:

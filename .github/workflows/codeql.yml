@@ -30,8 +30,10 @@ jobs:
           languages: java-kotlin
           build-mode: manual
           queries: security-and-quality
+      # Only the library itself: the integration tests are Kotlin fixtures plus generated code, and the CodeQL Kotlin
+      # extractor lags behind new Kotlin releases.
       - name: Compile main and test sources
-        run: ./gradlew compileJava compileTestJava --no-daemon --no-build-cache --rerun-tasks
+        run: ./gradlew :compileJava :compileTestJava --no-daemon --no-build-cache --rerun-tasks
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: codeql-java-kotlin
