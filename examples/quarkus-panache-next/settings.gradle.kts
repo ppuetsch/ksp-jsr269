@@ -1,4 +1,6 @@
 pluginManagement {
+    // CI builds this example against the plugin of this checkout; in your own project, leave this out
+    includeBuild("../..")
     repositories {
         mavenCentral()
         gradlePluginPortal()
