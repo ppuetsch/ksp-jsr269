@@ -24,7 +24,7 @@ existing annotation processors run under KSP unchanged.
 - No change to the annotation processors; their options are passed as usual
 - Processors see Kotlin the way `javac` sees the class files the Kotlin compiler produces, as with kapt
 - Round semantics as in `javac`: supported annotations, claiming, generated sources processed in the next round
-- No runtime dependencies; Java 17 or newer, KSP2
+- No runtime dependencies; Java 17 or newer, KSP2 from the release for Kotlin 2.2.0 on
 
 Documentation for every release: **[ksp-jsr269.readthedocs.io](https://ksp-jsr269.readthedocs.io/)**.
 

@@ -3,7 +3,6 @@ package io.github.ppuetsch.ksp.jsr269;
 import static io.github.ppuetsch.ksp.jsr269.KotlinInterop.toList;
 
 import com.google.devtools.ksp.ApiFeatures;
-import com.google.devtools.ksp.KSApiFeatures;
 import com.google.devtools.ksp.processing.Resolver;
 import com.google.devtools.ksp.processing.SymbolProcessor;
 import com.google.devtools.ksp.processing.SymbolProcessorEnvironment;
@@ -37,11 +36,12 @@ final class Jsr269SymbolProcessor implements SymbolProcessor {
 
     /**
      * Opts in to all current KSP API features: backing fields are exposed as such, which is exactly the
-     * view of Kotlin properties that matches the class files.
+     * view of Kotlin properties that matches the class files. KSP before 2.3.14 has no API features and never
+     * calls this; {@link AllApiFeatures} keeps their classes from being loaded until it does.
      */
     @Override
     public ApiFeatures getApiFeatures() {
-        return new KSApiFeatures(true, true);
+        return AllApiFeatures.create();
     }
 
     @Override

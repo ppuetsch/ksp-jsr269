@@ -710,9 +710,8 @@ final class KspModel {
                 selected.add(annotation);
             }
         }
-        final var backingField = property.getBackingField();
-        if (backingField != null) {
-            addAbsent(selected, annotationsOf(backingField));
+        if (KspApiLevel.BACKING_FIELDS && property.getBackingField() != null) {
+            addAbsent(selected, annotationsOf(property.getBackingField()));
         }
         return annotationMirrors(selected);
     }
