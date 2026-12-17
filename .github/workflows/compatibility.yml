@@ -4,16 +4,11 @@ name: Compatibility
 # Hibernate release of the last 18 months (see scripts/compatibility_matrix.py), and publishes the result as
 # COMPATIBILITY.md and the "works with" badges on the compatibility-report branch.
 
+# Not on pull requests: its thousands of downloads make Maven Central refuse those of the pull request's own CI.
 on:
   schedule:
     - cron: "23 3 * * 6"
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/compatibility.yml
-      - scripts/compatibility_*.py
-      - scripts/maven_versions.py
-      - settings.gradle.kts
 
 permissions:
   contents: read
