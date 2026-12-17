@@ -61,9 +61,18 @@ final class KspElements implements Elements {
         return roundsFinished ? null : new KspModuleElement(model);
     }
 
+    /**
+     * javac knows the unnamed package even when no type is in it; other packages exist only with a declaration.
+     */
     @Override
     public @Nullable PackageElement getPackageElement(CharSequence name) {
-        return roundsFinished ? null : model.packageElementIfExists(name.toString());
+        if (roundsFinished) {
+            return null;
+        }
+        final var qualifiedName = name.toString();
+        return qualifiedName.isEmpty()
+                ? model.packageElement(qualifiedName)
+                : model.packageElementIfExists(qualifiedName);
     }
 
     @Override

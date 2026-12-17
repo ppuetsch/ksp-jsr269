@@ -216,6 +216,6 @@ final class KspExecutableElement extends AbstractKspElement implements Executabl
     public String toString() {
         final var name =
                 spec.kind() == ElementKind.CONSTRUCTOR ? owner.getSimpleName().toString() : spec.name();
-        return name + parameterTypeList();
+        return KspExecutableType.typeVariablePrefix(getTypeParameters()) + name + parameterTypeList();
     }
 }

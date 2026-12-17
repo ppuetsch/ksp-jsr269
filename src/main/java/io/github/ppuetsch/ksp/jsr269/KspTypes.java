@@ -296,14 +296,30 @@ final class KspTypes implements Types {
                     wildcard.getSuperBound() == null ? null : substitute(wildcard.getSuperBound(), substitution));
         }
         if (type instanceof ExecutableType executable) {
-            return new KspExecutableType(
-                    executable.getTypeVariables(),
-                    substitute(executable.getReturnType(), substitution),
-                    executable.getParameterTypes().stream()
-                            .map(parameter -> substitute(parameter, substitution))
-                            .toList());
+            return substituteExecutable(executable, substitution);
         }
         return type;
+    }
+
+    /**
+     * The method's own type variables get the substituted bounds, and its signature refers to them, as in javac.
+     */
+    private ExecutableType substituteExecutable(
+            ExecutableType executable, Map<TypeParameterElement, TypeMirror> substitution) {
+        final var withOwnVariables = new HashMap<>(substitution);
+        final var ownVariables = new ArrayList<TypeVariable>();
+        for (var variable : executable.getTypeVariables()) {
+            final var substituted = new KspSubstitutedTypeVariable(
+                    variable, () -> substitute(variable.getUpperBound(), withOwnVariables));
+            withOwnVariables.put((TypeParameterElement) variable.asElement(), substituted);
+            ownVariables.add(substituted);
+        }
+        return new KspExecutableType(
+                ownVariables,
+                substitute(executable.getReturnType(), withOwnVariables),
+                executable.getParameterTypes().stream()
+                        .map(parameter -> substitute(parameter, withOwnVariables))
+                        .toList());
     }
 
     @Override

@@ -50,9 +50,19 @@ final class KspAnnotationMirror implements AnnotationMirror {
         if (explicitValues.isEmpty()) {
             return "@" + annotationType;
         }
+        if (onlyValueMember(explicitValues)) {
+            return "@" + annotationType + "("
+                    + explicitValues.values().iterator().next() + ")";
+        }
         return "@" + annotationType
                 + explicitValues.entrySet().stream()
                         .map(entry -> entry.getKey().getSimpleName() + "=" + entry.getValue())
                         .collect(joining(", ", "(", ")"));
+    }
+
+    /** As in Java source, javac leaves out the member name when only the member named value is given. */
+    private static boolean onlyValueMember(Map<? extends ExecutableElement, ? extends AnnotationValue> values) {
+        return values.size() == 1
+                && values.keySet().iterator().next().getSimpleName().contentEquals("value");
     }
 }
