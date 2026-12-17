@@ -55,7 +55,7 @@ class Result:
         return self.status == PASSED
 
     def aus_ksp_achse(self) -> bool:
-        return self.axis == KSP_AXIS
+        return self.axis.startswith(KSP_AXIS)
 
 
 @dataclass(frozen=True)
@@ -68,11 +68,23 @@ class Dimension:
     takes: Callable[[Result], bool]
 
 
-DIMENSIONS = [
-    Dimension("Kotlin", "kotlin.json", lambda result: result.kotlin, Result.aus_ksp_achse),
-    Dimension("KSP", "ksp.json", lambda result: result.ksp, Result.aus_ksp_achse),
-    Dimension("Hibernate", "hibernate.json", lambda result: result.processor_version, lambda r: r.axis.startswith("Hibernate")),
-    Dimension("MapStruct", "mapstruct.json", lambda result: result.processor_version, lambda r: r.axis == "MapStruct"),
+@dataclass(frozen=True)
+class Processor:
+    name: str
+    suite: str
+
+    def dimension(self) -> Dimension:
+        return Dimension(self.name, f"{self.suite}.json", processor_version, self.in_eigener_achse)
+
+    def in_eigener_achse(self, result: Result) -> bool:
+        return result.suite == self.suite and not result.aus_ksp_achse()
+
+
+PROCESSORS = [
+    Processor("Hibernate", "hibernate"),
+    Processor("MapStruct", "mapstruct"),
+    Processor("Spring Boot", "spring-boot"),
+    Processor("QueryDSL", "querydsl"),
 ]
 
 
@@ -82,11 +94,19 @@ def main() -> None:
     arguments = parse_arguments()
     results = load_results(arguments.results)
     arguments.output.mkdir(parents=True, exist_ok=True)
-    for dimension in DIMENSIONS:
+    for dimension in dimensions():
         write_badge(arguments.output / dimension.badge_file, dimension, results)
     report = markdown_report(results)
     (arguments.output / "COMPATIBILITY.md").write_text(report, encoding="utf-8")
     print(report)
+
+
+def dimensions() -> list[Dimension]:
+    return [
+        Dimension("Kotlin", "kotlin.json", lambda result: result.kotlin, Result.aus_ksp_achse),
+        Dimension("KSP", "ksp.json", lambda result: result.ksp, Result.aus_ksp_achse),
+        *[processor.dimension() for processor in PROCESSORS],
+    ]
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -143,8 +163,10 @@ def markdown_report(results: list[Result]) -> str:
         f"Java sources kapt generates for the same Kotlin code, and both compile. {CELL_NOT_APPLICABLE}: that KSP "
         f"release refuses that Kotlin version. {CELL_UNTESTED}: not tested, Maven Central refused the downloads.\n",
         version_table("KSP (all integration test suites)", ksp_axis(results), kotlin_versions, lambda result: result.ksp),
-        version_table("Hibernate", processor_axis(results, "hibernate"), kotlin_versions, processor_version),
-        version_table("MapStruct", processor_axis(results, "mapstruct"), kotlin_versions, processor_version),
+        *[
+            version_table(processor.name, list(filter(processor.in_eigener_achse, results)), kotlin_versions, processor_version)
+            for processor in PROCESSORS
+        ],
         failure_list(results),
     ]
     return "\n".join(sections)
@@ -152,10 +174,6 @@ def markdown_report(results: list[Result]) -> str:
 
 def ksp_axis(results: list[Result]) -> list[Result]:
     return [result for result in results if result.aus_ksp_achse()]
-
-
-def processor_axis(results: list[Result], suite: str) -> list[Result]:
-    return [result for result in results if result.suite == suite and not result.aus_ksp_achse()]
 
 
 def processor_version(result: Result) -> Version:
