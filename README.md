@@ -45,6 +45,8 @@ dependencies {
 ```
 
 Generated Java sources end up in `build/generated/ksp/main/java` and are compiled together with the Kotlin code.
+[`examples/quarkus-panache-next`](examples/quarkus-panache-next) is a complete Quarkus project with Hibernate with
+Panache ("Panache Next") in Kotlin, whose repositories Quarkus' processor generates through the bridge.
 Processor options go into `ksp { arg("name", "value") }`, the counterpart of `javac -Aname=value`.
 
 ### Options

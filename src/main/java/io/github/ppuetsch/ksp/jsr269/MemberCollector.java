@@ -267,8 +267,7 @@ final class MemberCollector {
                 : model.javaType(
                         function.getReturnType().resolve(), descriptor.get().returnType(), false));
         final var modifiers = declaredInJava() ? model.javaModifiers(function) : memberModifiers(function);
-        final boolean isDefault =
-                kotlin && owner.isKotlinInterface() && !function.isAbstract() && !modifiers.contains(Modifier.STATIC);
+        final boolean isDefault = isDefaultMethod(function, modifiers, kotlin);
         if (isDefault) {
             modifiers.add(Modifier.DEFAULT);
             modifiers.remove(Modifier.ABSTRACT);
@@ -298,6 +297,22 @@ final class MemberCollector {
                         function));
         model.register(function, executable);
         members.add(executable);
+    }
+
+    /**
+     * KSP marks default methods of Java interfaces only when it reads them from source, not from a class file,
+     * so for Java they are recognized like those of Kotlin interfaces: an instance method with a body. Hibernate
+     * Processor, for one, refuses to implement a repository that inherits a method it takes for abstract.
+     */
+    private boolean isDefaultMethod(KSFunctionDeclaration function, Set<Modifier> modifiers, boolean kotlin) {
+        final boolean hasBody = !function.isAbstract() && !modifiers.contains(Modifier.STATIC);
+        if (kotlin) {
+            return hasBody && owner.isKotlinInterface();
+        }
+        final boolean javaDefaultWithBody = hasBody
+                && !modifiers.contains(Modifier.PRIVATE)
+                && owner.getKind().isInterface();
+        return modifiers.contains(Modifier.DEFAULT) || javaDefaultWithBody;
     }
 
     private List<KspExecutableElement.ParameterSpec> parameterSpecs(
