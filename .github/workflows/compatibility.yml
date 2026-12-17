@@ -42,9 +42,11 @@ jobs:
     name: Kotlin ${{ matrix.kotlin }}, ${{ matrix.axis }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
+      # more parallel jobs make Maven Central answer 429 Too Many Requests, to the other workflows as well
+      max-parallel: 6
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
