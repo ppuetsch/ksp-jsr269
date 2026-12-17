@@ -323,10 +323,16 @@ val integrationTestSuites =
 val allOpenAnnotations = listOf("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
 
 integrationTestSuites.forEach { (suite, processorOptions) ->
+    // scripts/benchmark.py compiles generated sources instead, with -Pfixtures.<suite>=<directory>
+    val fixtures =
+        providers
+            .gradleProperty("fixtures.$suite")
+            .map(::file)
+            .getOrElse(rootDir.resolve("integration-tests/$suite/fixtures/src"))
     listOf("with-ksp", "with-kapt").forEach { variant ->
         configureIntegrationTestProject(
             ":integration-tests:$suite:$variant",
-            rootDir.resolve("integration-tests/$suite/fixtures/src"),
+            fixtures,
             processorOptions,
         )
     }
