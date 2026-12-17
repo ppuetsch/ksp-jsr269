@@ -7,6 +7,10 @@ pluginManagement {
 
 rootProject.name = "ksp-jsr269"
 
+// the Gradle plugin that adds ksp-jsr269 to a build, published next to it
+include(":ksp-jsr269-gradle-plugin")
+project(":ksp-jsr269-gradle-plugin").projectDir = file("gradle-plugin")
+
 // Per annotation processor, the same Kotlin sources, processed once through this bridge under KSP and once by kapt.
 listOf("hibernate", "mapstruct", "immutables", "spring-boot", "querydsl").forEach { processor ->
     include(":integration-tests:$processor:with-ksp")

@@ -30,6 +30,11 @@ configure<PublishingExtension> {
             name = "CentralBundle"
             url = uri(rootProject.layout.buildDirectory.dir("central-bundle"))
         }
+        // where the Gradle plugin's functional tests find the bridge
+        maven {
+            name = "PluginTest"
+            url = uri(rootProject.layout.buildDirectory.dir("plugin-test-repository"))
+        }
     }
 }
 

@@ -12,18 +12,21 @@ written for KSP run under it. Many processors exist only for JSR 269. With this 
 unchanged, and a project that already uses KSP can drop kapt altogether.</p>
 
 <h1>Setup</h1>
-<p>Add the bridge and the annotation processors to the {@code ksp} configuration:</p>
+<p>Apply the Gradle plugin next to KSP, and add the annotation processors to the {@code ksp} configuration:</p>
 <pre>{@code
 plugins {
     kotlin("jvm") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.16"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.3.0"
 }
 
 dependencies {
-    ksp("io.github.ppuetsch:ksp-jsr269:0.2.2")
     ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3") // any JSR 269 processor
 }
 }</pre>
+<p>The plugin adds the bridge of its own version wherever KSP has processors to run, and passes the annotations
+of the Kotlin allopen plugin on to it. Without the plugin, {@code ksp("io.github.ppuetsch:ksp-jsr269:0.3.0")}
+goes into the {@code ksp} configuration next to the processors.</p>
 <p>The generated Java sources end up in {@code build/generated/ksp/main/java} and are compiled with the Kotlin
 code, as with kapt. The processors' own options are passed with {@code ksp { arg("name", "value") }}, which
 corresponds to {@code -Aname=value} with {@code javac}.</p>
@@ -38,7 +41,7 @@ corresponds to {@code -Aname=value} with {@code javac}.</p>
 {@code META-INF/services/javax.annotation.processing.Processor} on the KSP classpath runs.</td></tr>
 <tr><th scope="row">{@code jsr269.allOpenAnnotations}</th>
 <td>Comma-separated annotations the Kotlin allopen plugin is configured with, including those of presets such as
-{@code plugin.spring} or {@code plugin.jpa}. KSP sees classes as declared in the source, but the plugin makes
+{@code plugin.spring}; the Gradle plugin sets it. KSP sees classes as declared in the source, but the plugin makes
 them open in the class file, and Kotlin writes {@code List<? extends Book>} instead of {@code List<Book>} into
 signatures when {@code Book} is open. Without the option, processors see the signatures of final classes.</td></tr>
 </tbody>
@@ -85,7 +88,8 @@ classpath.</li>
 <li>Processors that use {@code javac} internals or the compiler tree API ({@code com.sun.source}, as Lombok
 does) cannot run.</li>
 <li>{@code suspend} functions and extension functions and properties are not shown to processors.</li>
-<li>The allopen plugin's annotations have to be repeated as {@code jsr269.allOpenAnnotations}.</li>
+<li>Without the Gradle plugin, the allopen plugin's annotations have to be repeated as
+{@code jsr269.allOpenAnnotations}.</li>
 <li>Annotation members have their default values from the usages of the annotation in the sources; for an
 annotation type that is used nowhere, they are read from the annotation class on the KSP classpath.</li>
 <li>Repeatable annotations declared in Kotlin ({@code kotlin.annotation.Repeatable}) are not put into their

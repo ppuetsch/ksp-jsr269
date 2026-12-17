@@ -181,7 +181,7 @@ dependencies {
 
 spotless {
     java {
-        target("src/**/*.java")
+        target("src/**/*.java", "gradle-plugin/src/**/*.java")
         palantirJavaFormat()
         removeUnusedImports()
         formatAnnotations()
@@ -194,7 +194,7 @@ spotless {
         )
     }
     kotlinGradle {
-        target("*.gradle.kts", "integration-tests/**/*.gradle.kts", "gradle/*.gradle.kts")
+        target("*.gradle.kts", "integration-tests/**/*.gradle.kts", "gradle/*.gradle.kts", "gradle-plugin/*.gradle.kts")
         ktlint(
             libs.versions.ktlint.engine
                 .get(),

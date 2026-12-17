@@ -55,6 +55,7 @@ jobs:
             build/reports/tests
             build/reports/jacoco
             integration-tests/*/*/build/reports/tests
+            gradle-plugin/build/reports/tests
 
   mutation-testing:
     name: PIT mutation testing
