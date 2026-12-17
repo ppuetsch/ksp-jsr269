@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -284,7 +285,8 @@ final class KspModel {
     /**
      * Whether the {@code allopen} compiler plugin makes this class open, as configured
      * via {@value BridgeOptions#ALL_OPEN_ANNOTATIONS}. Like the plugin, this honours annotations
-     * used directly and annotations meta-annotated with a configured one.
+     * used directly and annotations meta-annotated with a configured one, at any depth: Spring's
+     * {@code @RestController} is a {@code @Controller}, which is a {@code @Component}.
      */
     boolean isOpenedByCompilerPlugin(KSClassDeclaration declaration) {
         if (allOpenAnnotations.isEmpty()
@@ -292,15 +294,31 @@ final class KspModel {
                 || declaration.getClassKind() != ClassKind.CLASS) {
             return false;
         }
+        final var visitedAnnotationClasses = new HashSet<String>();
         for (var annotation : annotationsOf(declaration)) {
-            if (allOpenAnnotations.contains(annotationClassName(annotation))) {
+            if (isOrCarriesAllOpenAnnotation(annotation, visitedAnnotationClasses)) {
                 return true;
             }
-            final var annotationClass = annotation.getAnnotationType().resolve().getDeclaration();
-            for (var meta : annotationsOf(annotationClass)) {
-                if (allOpenAnnotations.contains(annotationClassName(meta))) {
-                    return true;
-                }
+        }
+        return false;
+    }
+
+    /**
+     * Annotation classes annotate each other in cycles ({@code @Documented} is documented), so
+     * each one is looked into once.
+     */
+    private boolean isOrCarriesAllOpenAnnotation(KSAnnotation annotation, Set<String> visitedAnnotationClasses) {
+        final var annotationClassName = annotationClassName(annotation);
+        if (allOpenAnnotations.contains(annotationClassName)) {
+            return true;
+        }
+        if (!visitedAnnotationClasses.add(annotationClassName)) {
+            return false;
+        }
+        final var annotationClass = annotation.getAnnotationType().resolve().getDeclaration();
+        for (var meta : annotationsOf(annotationClass)) {
+            if (isOrCarriesAllOpenAnnotation(meta, visitedAnnotationClasses)) {
+                return true;
             }
         }
         return false;
