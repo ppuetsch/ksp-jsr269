@@ -319,6 +319,8 @@ val integrationTestSuites =
                 "mapstruct.suppressGeneratorVersionInfoComment" to "true",
             ),
         "immutables" to mapOf(),
+        "spring-boot" to mapOf(),
+        "querydsl" to mapOf(),
     )
 val allOpenAnnotations = listOf("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
 

@@ -1,15 +1,33 @@
-// Applied to every with-ksp integration test project: fails unless the bridge generates exactly the Java sources kapt
-// generates in the sibling with-kapt project, which compiles the same Kotlin fixtures.
+// Applied to every with-ksp integration test project: fails unless the bridge generates exactly the Java sources and
+// resources kapt generates in the sibling with-kapt project, which compiles the same Kotlin fixtures.
 
 val kaptProjectPath = project.parent!!.path + ":with-kapt"
-val kaptGeneratedSources = project(kaptProjectPath).layout.buildDirectory.dir("generated/source/kapt/main")
+val kaptBuildDirectory = project(kaptProjectPath).layout.buildDirectory
+val kaptGeneratedSources = kaptBuildDirectory.dir("generated/source/kapt/main")
 val kspGeneratedSources = layout.buildDirectory.dir("generated/ksp/main/java")
 
-fun javaFilesBelow(root: File): Map<String, File> =
+// kapt writes resources of StandardLocation.CLASS_OUTPUT next to the classes it would generate, and those of
+// SOURCE_OUTPUT next to the sources; KSP writes every resource to its resource output
+val kaptGeneratedResources = kaptBuildDirectory.dir("tmp/kapt3/classes/main")
+val kspGeneratedResources = layout.buildDirectory.dir("generated/ksp/main/resources")
+
+fun filesBelow(
+    root: File,
+    prefix: String,
+    included: (File) -> Boolean,
+): Map<String, File> =
     root
         .walkTopDown()
-        .filter { it.isFile && it.extension == "java" }
-        .associateBy { it.relativeTo(root).invariantSeparatorsPath }
+        .filter { it.isFile && included(it) }
+        .associateBy { prefix + it.relativeTo(root).invariantSeparatorsPath }
+
+fun generatedFiles(
+    sources: File,
+    resources: File,
+): Map<String, File> =
+    filesBelow(sources, "", { it.extension == "java" }) +
+        filesBelow(sources, "resources/", { it.extension != "java" }) +
+        filesBelow(resources, "resources/", { it.extension != "class" })
 
 fun firstDifference(
     path: String,
@@ -42,11 +60,10 @@ val compareWithKapt =
         description = "Fails if KSP generates different Java sources than kapt does for the same Kotlin code."
         group = "verification"
         dependsOn("kspKotlin", "$kaptProjectPath:kaptKotlin")
-        inputs.dir(kaptGeneratedSources)
-        inputs.dir(kspGeneratedSources)
+        inputs.files(kaptGeneratedSources, kspGeneratedSources, kaptGeneratedResources, kspGeneratedResources)
         doLast {
-            val kaptFiles = javaFilesBelow(kaptGeneratedSources.get().asFile)
-            val kspFiles = javaFilesBelow(kspGeneratedSources.get().asFile)
+            val kaptFiles = generatedFiles(kaptGeneratedSources.get().asFile, kaptGeneratedResources.get().asFile)
+            val kspFiles = generatedFiles(kspGeneratedSources.get().asFile, kspGeneratedResources.get().asFile)
             logger.lifecycle("Compared ${kaptFiles.size} kapt and ${kspFiles.size} KSP generated files")
             val problems = differences(kaptFiles, kspFiles)
             if (problems.isNotEmpty()) {

@@ -8,7 +8,7 @@ pluginManagement {
 rootProject.name = "ksp-jsr269"
 
 // Per annotation processor, the same Kotlin sources, processed once through this bridge under KSP and once by kapt.
-listOf("hibernate", "mapstruct", "immutables").forEach { processor ->
+listOf("hibernate", "mapstruct", "immutables", "spring-boot", "querydsl").forEach { processor ->
     include(":integration-tests:$processor:with-ksp")
     include(":integration-tests:$processor:with-kapt")
 }

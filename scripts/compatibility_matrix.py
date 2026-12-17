@@ -2,7 +2,8 @@
 
 Every Kotlin release since OLDEST_KOTLIN is combined with
 - every KSP release of the last RELEASE_WINDOW, each running all integration test suites, and
-- every MapStruct and Hibernate release of the last RELEASE_WINDOW, each under the newest KSP that accepts that Kotlin.
+- every release of the last RELEASE_WINDOW of each processor in PROCESSOR_AXES, each under the newest KSP that accepts
+  that Kotlin.
 
 KSP releases up to 2.2.x carry the Kotlin version they were built for ("2.2.20-2.0.4") and only run with that one;
 from 2.3.0 on, KSP works with any Kotlin from a minimum version on, which only the KSP Gradle plugin knows: the runner
@@ -10,6 +11,7 @@ tries the next KSP when it refuses. For the processors, the newest final release
 window (MapStruct has only published betas recently), and pre-releases only if no final release of them exists yet.
 
 Writes the plan to the given file and prints the GitHub Actions matrix of its jobs, one per Kotlin version and axis.
+The KSP axis has a job per suite, and processors with many releases a job per release line, so that no job runs long.
 """
 
 import argparse
@@ -26,14 +28,13 @@ from maven_versions import Coordinate, Version, is_pre_release, published_versio
 
 KOTLIN_COORDINATE = "org.jetbrains.kotlin:kotlin-gradle-plugin"
 KSP_COORDINATE = "com.google.devtools.ksp:symbol-processing-gradle-plugin"
-MAPSTRUCT_COORDINATE = "org.mapstruct:mapstruct-processor"
-HIBERNATE_COORDINATE = "org.hibernate.orm:hibernate-processor"
 OLDEST_KOTLIN = "2.2.0"
 RELEASE_WINDOW = timedelta(days=548)
 VERSIONS_TO_DATE = 250
 KOTLIN_BOUND_KSP_PATTERN = re.compile(r"^(?P<kotlin>\d+\.\d+\.\d+)-\d+\.\d+\.\d+$")
-SUITES = ["hibernate", "mapstruct", "immutables"]
-HIBERNATE_LINE_PATTERN = re.compile(r"^\d+\.\d+")
+SUITES = ["hibernate", "mapstruct", "immutables", "spring-boot", "querydsl"]
+KSP_AXIS = "KSP"
+RELEASE_LINE_PATTERN = re.compile(r"^\d+\.\d+")
 
 type Axis = str
 type VersionRef = str
@@ -54,6 +55,40 @@ class Job:
     kotlin: Version
     axis: Axis
     runs: list[Run]
+
+
+@dataclass(frozen=True)
+class ProcessorAxis:
+    """oldest_line excludes release lines the suite cannot build, such as QueryDSL 5, whose JPA processor still reads
+    javax.persistence."""
+
+    name: Axis
+    suite: str
+    coordinate: Coordinate
+    job_per_release_line: bool
+    oldest_line: Version = "0"
+
+    def unterstuetzt(self, version: Version) -> bool:
+        return version_key(version) >= version_key(self.oldest_line)
+
+
+PROCESSOR_AXES = [
+    ProcessorAxis("MapStruct", "mapstruct", "org.mapstruct:mapstruct-processor", job_per_release_line=False),
+    ProcessorAxis("Hibernate", "hibernate", "org.hibernate.orm:hibernate-processor", job_per_release_line=True),
+    ProcessorAxis(
+        "Spring Boot",
+        "spring-boot",
+        "org.springframework.boot:spring-boot-configuration-processor",
+        job_per_release_line=True,
+    ),
+    ProcessorAxis(
+        "QueryDSL",
+        "querydsl",
+        "io.github.openfeign.querydsl:querydsl-apt",
+        job_per_release_line=False,
+        oldest_line="6.0",
+    ),
+]
 
 
 @dataclass(frozen=True)
@@ -88,21 +123,33 @@ def parse_arguments() -> argparse.Namespace:
 def plan_jobs(window_start: date) -> list[Job]:
     kotlin_versions = kotlin_releases()
     ksp_releases = [KspRelease(version) for version in releases_since(KSP_COORDINATE, window_start)]
-    mapstruct_versions = processor_releases(MAPSTRUCT_COORDINATE, window_start)
-    hibernate_versions = processor_releases(HIBERNATE_COORDINATE, window_start)
-    jobs = []
+    processor_versions = {
+        axis: [version for version in processor_releases(axis.coordinate, window_start) if axis.unterstuetzt(version)]
+        for axis in PROCESSOR_AXES
+    }
+    jobs: list[Job] = []
     for kotlin in kotlin_versions:
         usable_ksp = newest_first([release for release in ksp_releases if release.laeuft_mit(kotlin)])
-        jobs.append(ksp_job(kotlin, usable_ksp))
-        jobs.append(processor_job(kotlin, usable_ksp, "MapStruct", "mapstruct", mapstruct_versions))
-        for line, versions in by_release_line(hibernate_versions).items():
-            jobs.append(processor_job(kotlin, usable_ksp, f"Hibernate {line}", "hibernate", versions))
+        jobs.extend(ksp_job(kotlin, usable_ksp, suite) for suite in SUITES)
+        for axis, versions in processor_versions.items():
+            jobs.extend(processor_jobs(kotlin, usable_ksp, axis, versions))
     return jobs
 
 
-def ksp_job(kotlin: Version, usable_ksp: list[KspRelease]) -> Job:
-    runs = [Run(suite, kotlin, [release.version]) for release in usable_ksp for suite in SUITES]
-    return Job(kotlin, "KSP", runs)
+def ksp_job(kotlin: Version, usable_ksp: list[KspRelease], suite: str) -> Job:
+    runs = [Run(suite, kotlin, [release.version]) for release in usable_ksp]
+    return Job(kotlin, f"{KSP_AXIS} {suite}", runs)
+
+
+def processor_jobs(
+    kotlin: Version, usable_ksp: list[KspRelease], axis: ProcessorAxis, versions: list[Version]
+) -> list[Job]:
+    if not axis.job_per_release_line:
+        return [processor_job(kotlin, usable_ksp, axis.name, axis.suite, versions)]
+    return [
+        processor_job(kotlin, usable_ksp, f"{axis.name} {line}", axis.suite, line_versions)
+        for line, line_versions in by_release_line(versions).items()
+    ]
 
 
 def processor_job(
@@ -153,7 +200,7 @@ def newest_first(releases: Iterable[KspRelease]) -> list[KspRelease]:
 def by_release_line(versions: list[Version]) -> dict[str, list[Version]]:
     lines: dict[str, list[Version]] = {}
     for version in versions:
-        match = HIBERNATE_LINE_PATTERN.match(version)
+        match = RELEASE_LINE_PATTERN.match(version)
         line = match.group(0) if match else version
         lines.setdefault(line, []).append(version)
     return lines

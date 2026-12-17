@@ -16,6 +16,8 @@
 [![works with KSP](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fksp.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with Hibernate](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fhibernate.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with MapStruct](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fmapstruct.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with Spring Boot](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fspring-boot.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with QueryDSL](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fquerydsl.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 
 Runs Java annotation processors (JSR 269) on Kotlin sources through [KSP](https://kotlinlang.org/docs/ksp-overview.html),
 without kapt.
@@ -104,6 +106,8 @@ full rebuild then.
 
 - KSP cannot read resources: `Filer.getResource` throws `FileNotFoundException`, so processors that read files such as
   `persistence.xml` from the source path do not see them. `Filer.createClassFile` is not supported either.
+- KSP has one output for files other than sources: resources a processor creates in `SOURCE_OUTPUT`, such as
+  Hibernate's `entity/index`, end up next to those of `CLASS_OUTPUT`, and so on the classpath.
 - Processors that use `javac` internals or the compiler tree API (`com.sun.source`, as Lombok does) cannot run.
 - `suspend` functions and extension functions and properties are not shown to processors.
 - The allopen plugin's annotations have to be repeated as `jsr269.allOpenAnnotations`.
@@ -115,22 +119,27 @@ Please report processors that fail or behave differently than under kapt as an i
 
 ## How it is tested
 
-- For each of three annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
+- For each of five annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
   Kotlin sources (`integration-tests/<processor>/fixtures`), once through ksp-jsr269 and once through kapt.
-  `compareWithKapt` fails unless both generate byte-identical Java sources. Both variants then run the same tests
-  against the generated code:
+  `compareWithKapt` fails unless both generate byte-identical Java sources and resources. Both variants then run the
+  same tests against the generated code:
   - [Hibernate Processor](https://docs.hibernate.org/orm/current/introduction/html_single/#generator): JPA static
     metamodel, Jakarta Data repositories, `@HQL` and `@Find` methods, tested against an H2 database
   - [MapStruct](https://mapstruct.org/): a mapper with nested properties, collections, enum value mappings,
     constructor-filled data classes and an update method for a mutable target
   - [Immutables](https://immutables.github.io/): value classes from a Kotlin interface and an abstract class, with
     nullable, collection, default and derived attributes and a check method
+  - [Spring Boot configuration processor](https://docs.spring.io/spring-boot/specification/configuration-metadata/annotation-processor.html):
+    `spring-configuration-metadata.json` for setter- and constructor-bound `@ConfigurationProperties` with KDoc
+    descriptions, nested groups, collections, enums and a deprecated property
+  - [QueryDSL](https://github.com/OpenFeign/querydsl) (the maintained OpenFeign fork): query types for JPA entities with
+    an embeddable, a mapped superclass, associations and an element collection, used to build predicates
 - The unit tests run KSP in-process: the Java view of Kotlin declarations is checked against `javap` output of the
   Kotlin compiler, and a test processor checks round semantics, the element API, type relations and, with KSP's
   incremental mode, which sources are processed again after a change for each incremental category.
 - Every week, the [compatibility workflow](.github/workflows/compatibility.yml) repeats the comparison with kapt for
-  every Kotlin release since 2.2.0, combined with every KSP, MapStruct and Hibernate release of the last 18 months
-  (about 2,000 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
+  every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct, Spring Boot and QueryDSL release of
+  the last 18 months (about 3,300 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
   "works with" badges above. Locally, one combination builds with, for example,
   `./gradlew --dependency-verification=off --write-locks -Pcompatibility.kotlin=2.2.10 -Pcompatibility.hibernate=7.1.0.Final :integration-tests:hibernate:with-ksp:compareWithKapt`
   (each `-Pcompatibility.<name>` replaces that version of `gradle/libs.versions.toml`; `ksp-gradle-plugin` is the KSP

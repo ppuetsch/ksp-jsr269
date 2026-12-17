@@ -79,6 +79,9 @@ claimed, sources generated in one round are processed in the next, and the final
 that read configuration files from the source path (for example {@code persistence.xml}) do not see them.
 {@code Filer.createClassFile} throws {@code FilerException}, since KSP only generates source files and
 resources.</li>
+<li>KSP has one output for files other than sources: resources a processor creates in {@code SOURCE_OUTPUT},
+such as Hibernate's {@code entity/index}, end up next to those of {@code CLASS_OUTPUT}, and so on the
+classpath.</li>
 <li>Processors that use {@code javac} internals or the compiler tree API ({@code com.sun.source}, as Lombok
 does) cannot run.</li>
 <li>{@code suspend} functions and extension functions and properties are not shown to processors.</li>
@@ -92,9 +95,11 @@ container.</li>
 <h1>Verification</h1>
 <p>For each of
 <a href="https://docs.hibernate.org/orm/current/introduction/html_single/#generator">Hibernate Processor</a>,
-<a href="https://mapstruct.org/">MapStruct</a> and <a href="https://immutables.github.io/">Immutables</a>, the build
+<a href="https://mapstruct.org/">MapStruct</a>, <a href="https://immutables.github.io/">Immutables</a>, the
+<a href="https://docs.spring.io/spring-boot/specification/configuration-metadata/annotation-processor.html">Spring Boot
+configuration processor</a> and <a href="https://github.com/OpenFeign/querydsl">QueryDSL</a>, the build
 compiles the same Kotlin sources once with this bridge under KSP and once with kapt, and fails unless both generate
-byte-identical Java sources. Runtime tests then use the generated code, for both variants. Unit tests run KSP
+byte-identical Java sources and resources. Runtime tests then use the generated code, for both variants. Unit tests run KSP
 in-process and check the Java view of Kotlin declarations against {@code javap} output of the Kotlin compiler, as
 well as the round semantics, the element API, type relations and incremental processing with a test
 processor.</p>

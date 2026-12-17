@@ -1,7 +1,7 @@
 name: Compatibility
 
-# Builds the integration tests against every Kotlin release since 2.2.0, combined with every KSP, MapStruct and
-# Hibernate release of the last 18 months (see scripts/compatibility_matrix.py), and publishes the result as
+# Builds the integration tests against every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct,
+# Spring Boot and QueryDSL release of the last 18 months (see scripts/compatibility_matrix.py), and publishes the result as
 # COMPATIBILITY.md and the "works with" badges on the compatibility-report branch.
 
 # Not on pull requests: its thousands of downloads make Maven Central refuse those of the pull request's own CI.
