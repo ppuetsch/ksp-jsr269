@@ -2,7 +2,7 @@
 
 A run passes if the bridge under KSP generates exactly the Java sources kapt generates for the same Kotlin code, and
 both compile. A run whose downloads Maven Central still refuses after every repetition is not tested: it says nothing
-about the bridge. The suites' own tests do not run: they use API of the catalog's processor versions, which older
+about the bridge. Neither is a run the job had no time left for. The suites' own tests do not run: they use API of the catalog's processor versions, which older
 releases lack. Lockfiles and dependency verification cover only the catalog's versions, so both are bypassed here;
 nothing of these builds is published.
 """
@@ -38,6 +38,8 @@ DOWNLOAD_FAILURE_MARKERS = (
 REFRESH_DEPENDENCIES = "--refresh-dependencies"
 DOWNLOAD_ATTEMPTS = 4
 FIRST_DOWNLOAD_RETRY_DELAY_SECONDS = 60
+JOB_TIME_BUDGET_SECONDS = 150 * 60
+OUT_OF_TIME = "Not built: the job ran out of time while Maven Central refused downloads."
 DETAIL_LINES = 8
 DETAIL_LINE_LENGTH = 300
 
@@ -56,7 +58,7 @@ class Status(StrEnum):
     PASSED = "passed"
     DIFFERS = "differs from kapt"
     FAILED = "failed"
-    UNTESTED = "not tested, downloads refused"
+    UNTESTED = "not tested"
     NOT_APPLICABLE = "KSP needs a newer Kotlin"
 
 
@@ -78,6 +80,7 @@ class Result:
 class BuildOutcome:
     exit_code: int
     output: str
+    built: bool = True
 
     def kotlin_zu_alt_fuer_ksp(self) -> bool:
         return self.exit_code != 0 and KOTLIN_TOO_OLD_FOR_KSP in self.output
@@ -96,7 +99,8 @@ def main() -> None:
     project = Path(__file__).resolve().parent.parent
     planned_runs = runs_of_job(arguments.plan, arguments.kotlin, arguments.axis)
     refusing_ksp: set[Version] = set()
-    results = [execute(project, arguments.axis, planned_run, refusing_ksp) for planned_run in planned_runs]
+    deadline = time.monotonic() + JOB_TIME_BUDGET_SECONDS
+    results = [execute(project, arguments.axis, planned_run, refusing_ksp, deadline) for planned_run in planned_runs]
     write_results(results, arguments.output)
     sys.exit(1 if any(result.ist_fehlschlag() for result in results) else 0)
 
@@ -117,23 +121,29 @@ def runs_of_job(plan: Path, kotlin: Version, axis: str) -> list[PlannedRun]:
     return runs
 
 
-def execute(project: Path, axis: str, planned_run: PlannedRun, refusing_ksp: set[Version]) -> Result:
+def execute(
+    project: Path, axis: str, planned_run: PlannedRun, refusing_ksp: set[Version], deadline: float
+) -> Result:
     suite = planned_run["suite"]
     kotlin = planned_run["kotlin"]
     processor_version = planned_run["processor_overrides"].get(suite, catalog_versions(project)[suite])
-    ksp, outcome = build_with_first_accepting_ksp(project, planned_run, refusing_ksp)
+    ksp, outcome = build_with_first_accepting_ksp(project, planned_run, refusing_ksp, deadline)
     result = Result(axis, suite, kotlin, ksp, processor_version, status_of(outcome), detail_of(outcome))
     print(f"{suite} {processor_version} | Kotlin {kotlin} | KSP {ksp}: {result.status}", flush=True)
     return result
 
 
 def build_with_first_accepting_ksp(
-    project: Path, planned_run: PlannedRun, refusing_ksp: set[Version]
+    project: Path, planned_run: PlannedRun, refusing_ksp: set[Version], deadline: float
 ) -> tuple[Version, BuildOutcome]:
     """KSP 2.3 and later refuse Kotlin versions below their minimum; only the KSP Gradle plugin knows it. A job builds
-    with one Kotlin version only, so a KSP version that refused it once is not tried again."""
+    with one Kotlin version only, so a KSP version that refused it once is not tried again. GitHub cancels a job at its
+    timeout and discards its results; while Maven Central throttles, the repetitions can take that long, so after the
+    deadline the job stops building and keeps what it has."""
     candidates = [ksp for ksp in planned_run["ksp_candidates"] if ksp not in refusing_ksp]
     for ksp in candidates:
+        if time.monotonic() > deadline:
+            return ksp, BuildOutcome(1, OUT_OF_TIME, built=False)
         versions = {"kotlin": planned_run["kotlin"], "ksp-gradle-plugin": ksp} | planned_run["processor_overrides"]
         outcome = build(project, planned_run["suite"], versions)
         if not outcome.kotlin_zu_alt_fuer_ksp():
@@ -176,6 +186,8 @@ def build_once(
 def status_of(outcome: BuildOutcome) -> Status:
     if outcome.exit_code == 0:
         return Status.PASSED
+    if not outcome.built:
+        return Status.UNTESTED
     if outcome.kotlin_zu_alt_fuer_ksp():
         return Status.NOT_APPLICABLE
     if outcome.weicht_von_kapt_ab():

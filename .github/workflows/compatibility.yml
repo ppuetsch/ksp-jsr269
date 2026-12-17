@@ -37,7 +37,8 @@ jobs:
     name: Kotlin ${{ matrix.kotlin }}, ${{ matrix.axis }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # compatibility_run.py stops building after 150 minutes, so that a throttled job still reports its results
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       # more parallel jobs make Maven Central answer 429 Too Many Requests, to the other workflows as well
@@ -72,7 +73,7 @@ jobs:
   report:
     name: Report
     needs: build
-    if: always() && needs.build.result != 'cancelled'
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       # pushes COMPATIBILITY.md and the badges to the compatibility-report branch

@@ -22,7 +22,7 @@ from maven_versions import Version, version_key
 PASSED = "passed"
 KSP_AXIS = "KSP"
 NOT_APPLICABLE = "KSP needs a newer Kotlin"
-UNTESTED = "not tested, downloads refused"
+UNTESTED = "not tested"
 BADGE_SCHEMA_VERSION = 1
 COLOR_ALL_WORKING = "brightgreen"
 COLOR_SOME_FAILING = "yellow"
