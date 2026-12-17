@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.allopen.gradle.AllOpenExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.plugin.KaptExtension
+import javax.inject.Inject
 
 // The build plugins pull in libraries with known vulnerabilities; these constraints raise them to the lowest fixed
 // versions. Nothing of this reaches the published artifact, which has no dependencies.
@@ -18,6 +19,20 @@ buildscript {
             classpath(libs.floor.guava)
             classpath(libs.floor.jsoup)
             classpath(libs.floor.json)
+        }
+        // A constraint still lets Gradle fetch the metadata of the old version, which OSV scanners then report.
+        val gsonFloor =
+            libs.versions.floor.gson
+                .get()
+        components {
+            withModule("net.gpedro.integrations.slack:slack-webhook") {
+                allVariants {
+                    withDependencies {
+                        filter { dependency -> dependency.group == "com.google.code.gson" }
+                            .forEach { dependency -> dependency.version { require(gsonFloor) } }
+                    }
+                }
+            }
         }
     }
 }
@@ -141,6 +156,26 @@ tasks.javadoc {
 tasks.jar {
     manifest {
         attributes("Automatic-Module-Name" to "io.github.ppuetsch.ksp.jsr269")
+    }
+}
+
+// Spotless resolves its formatters outside any lockable configuration, so metadata rules raise what they require.
+dependencies {
+    components {
+        withModule<RaiseDependencyToFloor>("com.pinterest.ktlint:ktlint-cli") {
+            params(
+                "ch.qos.logback:logback-classic",
+                libs.versions.floor.logback
+                    .get(),
+            )
+        }
+        withModule<RaiseDependencyToFloor>("com.google.googlejavaformat:google-java-format") {
+            params(
+                "com.google.guava:guava",
+                libs.versions.floor.guava
+                    .get(),
+            )
+        }
     }
 }
 
@@ -343,3 +378,19 @@ fun configureIntegrationTestProject(
         }
     }
 }
+
+abstract class RaiseDependencyToFloor
+    @Inject
+    constructor(
+        private val dependencyModule: String,
+        private val floorVersion: String,
+    ) : ComponentMetadataRule {
+        override fun execute(context: ComponentMetadataContext) {
+            context.details.allVariants {
+                withDependencies {
+                    filter { dependency -> dependency.module.toString() == dependencyModule }
+                        .forEach { dependency -> dependency.version { require(floorVersion) } }
+                }
+            }
+        }
+    }

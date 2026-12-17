@@ -250,7 +250,7 @@ final class KspTypes implements Types {
         for (var anInterface : element.getInterfaces()) {
             supertypes.add(substitute(anInterface, substitution));
         }
-        return supertypes;
+        return List.copyOf(supertypes);
     }
 
     private Map<TypeParameterElement, TypeMirror> substitutionFor(DeclaredType type) {

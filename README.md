@@ -34,13 +34,13 @@ Add ksp-jsr269 and the annotation processors to the `ksp` configuration:
 
 ```kotlin
 plugins {
-    kotlin("jvm") version "2.4.21"
-    id("com.google.devtools.ksp") version "2.3.15"
+    kotlin("jvm") version "2.5.0"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 dependencies {
     ksp("io.github.ppuetsch:ksp-jsr269:0.2.0")
-    ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR2") // any JSR 269 annotation processor
+    ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3") // any JSR 269 annotation processor
 }
 ```
 
@@ -137,6 +137,7 @@ unit tests on a Java 17 runtime, as one CI leg does.
 ./gradlew dependencyCheckAnalyze  # OWASP dependency check; set NVD_API_KEY for a fast NVD download
 ./gradlew sonar                   # SonarCloud analysis; needs SONAR_TOKEN
 python scripts/vulnerable_locks.py      # locked dependencies (incl. build tools) with known vulnerabilities (OSV)
+python scripts/outdated_versions.py     # catalog entries and Gradle wrapper with a newer release
 ```
 
 `build` fails on any of these:
@@ -172,7 +173,11 @@ allprojects {
 ```
 
 Build plugins pull in libraries of their own. Where those carry known vulnerabilities, `build.gradle.kts` raises them to
-a fixed version with the `floor-*` entries of the version catalog. None of this reaches the published artifact.
+a fixed version with the `floor-*` entries of the version catalog. Constraints cover the build script classpath; for
+what Gradle resolves outside lockable configurations (the formatters Spotless loads) and for old versions whose
+metadata Gradle would still fetch, component metadata rules (`RaiseDependencyToFloor`) rewrite the requirement itself.
+OpenSSF Scorecard also scans `gradle/verification-metadata.xml`, so that file must not list a vulnerable version either;
+`scripts/vulnerable_locks.py` checks both. None of this reaches the published artifact.
 
 GitHub Actions are pinned to commit SHAs; Dependabot keeps them current.
 
