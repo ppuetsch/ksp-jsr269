@@ -3,6 +3,7 @@ package io.github.ppuetsch.ksp.jsr269;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -299,6 +300,18 @@ class TypeOperationsTest {
                 answer.put(
                         name + " erasure", types.erasure(member.getReturnType()).toString());
             }
+            final var insert = methods(elements, "demo.Repository", "insert").get(0);
+            final var variable = ((ExecutableType) types.asMemberOf(dogs, insert))
+                    .getTypeVariables()
+                    .get(0);
+            final var again = ((ExecutableType) types.asMemberOf(dogs, insert))
+                    .getTypeVariables()
+                    .get(0);
+            answer.put(
+                    "variable",
+                    variable.getKind() + " " + variable.getLowerBound().getKind() + " "
+                            + variable.asElement().getSimpleName() + ", " + variable.accept(new KindVisitor(), null));
+            answer.put("same each time", new HashSet<>(List.of(variable, again)).size());
             return answer;
         });
 
@@ -307,7 +320,9 @@ class TypeOperationsTest {
                         "insert", "<S>(S)S demo.Dog",
                         "insert erasure", "demo.Dog",
                         "sorted", "<S>(java.util.List<? extends S>)java.util.List<S> java.lang.Comparable<? super S>",
-                        "sorted erasure", "java.util.List"),
+                        "sorted erasure", "java.util.List",
+                        "variable", "TYPEVAR NULL S, type variable S",
+                        "same each time", 1),
                 answers);
     }
 
