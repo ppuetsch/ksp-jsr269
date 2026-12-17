@@ -1,7 +1,8 @@
 """Runs the integration test builds of one job of the compatibility plan and records how each one ended.
 
 A run passes if the bridge under KSP generates exactly the Java sources kapt generates for the same Kotlin code, and
-both compile. The suites' own tests do not run: they use API of the catalog's processor versions, which older
+both compile. A run whose downloads Maven Central still refuses after every repetition is not tested: it says nothing
+about the bridge. The suites' own tests do not run: they use API of the catalog's processor versions, which older
 releases lack. Lockfiles and dependency verification cover only the catalog's versions, so both are bypassed here;
 nothing of these builds is published.
 """
@@ -31,11 +32,12 @@ DOWNLOAD_FAILURE_MARKERS = (
     "Could not GET",
     "Could not HEAD",
     "Could not parse POM",
-    "Searched in the following locations:",
+    "Could not resolve all",
+    "could not resolve plugin artifact",
 )
 REFRESH_DEPENDENCIES = "--refresh-dependencies"
 DOWNLOAD_ATTEMPTS = 4
-DOWNLOAD_RETRY_DELAY_SECONDS = 60
+FIRST_DOWNLOAD_RETRY_DELAY_SECONDS = 60
 DETAIL_LINES = 8
 DETAIL_LINE_LENGTH = 300
 
@@ -54,6 +56,7 @@ class Status(StrEnum):
     PASSED = "passed"
     DIFFERS = "differs from kapt"
     FAILED = "failed"
+    UNTESTED = "not tested, downloads refused"
     NOT_APPLICABLE = "KSP needs a newer Kotlin"
 
 
@@ -142,12 +145,13 @@ def build_with_first_accepting_ksp(
 def build(project: Path, suite: str, versions: dict[VersionRef, Version]) -> BuildOutcome:
     """Maven Central throttles many parallel jobs; a failed download is not a result, so the build is repeated.
     Gradle caches what the throttled repository answered, a truncated POM or a missing version, so a repetition
-    refreshes the dependencies. Every planned version is listed in its repository's metadata, so it does exist."""
+    refreshes the dependencies. Every planned version is listed in its repository's metadata, so it does exist. The
+    throttling lasts minutes, so each repetition waits twice as long as the one before."""
     outcome = build_once(project, suite, versions, [])
-    for _ in range(DOWNLOAD_ATTEMPTS - 1):
+    for repetition in range(DOWNLOAD_ATTEMPTS - 1):
         if not outcome.download_gescheitert():
             break
-        time.sleep(DOWNLOAD_RETRY_DELAY_SECONDS)
+        time.sleep(FIRST_DOWNLOAD_RETRY_DELAY_SECONDS * 2**repetition)
         outcome = build_once(project, suite, versions, [REFRESH_DEPENDENCIES])
     return outcome
 
@@ -176,6 +180,8 @@ def status_of(outcome: BuildOutcome) -> Status:
         return Status.NOT_APPLICABLE
     if outcome.weicht_von_kapt_ab():
         return Status.DIFFERS
+    if outcome.download_gescheitert():
+        return Status.UNTESTED
     return Status.FAILED
 
 
