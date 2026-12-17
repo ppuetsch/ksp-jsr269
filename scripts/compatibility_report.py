@@ -1,6 +1,7 @@
 """Turns the results of all compatibility jobs into COMPATIBILITY.md and shields.io endpoint badges.
 
-A version counts as working if every run with it passed; runs where KSP refused the Kotlin version do not count.
+A version counts as working if every run with it passed; runs where KSP refused the Kotlin version, and runs whose
+downloads Maven Central refused, do not count.
 The badges show the range from the oldest to the newest working version, and how many versions fail. The Kotlin and
 KSP badges only count the KSP axis, which builds every suite with the catalog's processor versions, so that one
 failing processor release does not mark every Kotlin version as failing.
@@ -21,6 +22,7 @@ from maven_versions import Version, version_key
 PASSED = "passed"
 KSP_AXIS = "KSP"
 NOT_APPLICABLE = "KSP needs a newer Kotlin"
+UNTESTED = "not tested, downloads refused"
 BADGE_SCHEMA_VERSION = 1
 COLOR_ALL_WORKING = "brightgreen"
 COLOR_SOME_FAILING = "yellow"
@@ -30,6 +32,7 @@ FINAL_SUFFIX = ".Final"
 CELL_PASSED = "✅"
 CELL_FAILED = "❌"
 CELL_NOT_APPLICABLE = "–"
+CELL_UNTESTED = "?"
 
 
 @dataclass(frozen=True)
@@ -43,7 +46,10 @@ class Result:
     detail: str
 
     def zaehlt(self) -> bool:
-        return self.status != NOT_APPLICABLE
+        return self.status not in (NOT_APPLICABLE, UNTESTED)
+
+    def ungetestet(self) -> bool:
+        return self.status == UNTESTED
 
     def bestanden(self) -> bool:
         return self.status == PASSED
@@ -135,7 +141,7 @@ def markdown_report(results: list[Result]) -> str:
     sections = [
         f"# Compatibility of ksp-jsr269\n\nAs of {date.today().isoformat()}. Each cell: KSP generates exactly the "
         f"Java sources kapt generates for the same Kotlin code, and both compile. {CELL_NOT_APPLICABLE}: that KSP "
-        "release refuses that Kotlin version.\n",
+        f"release refuses that Kotlin version. {CELL_UNTESTED}: not tested, Maven Central refused the downloads.\n",
         version_table("KSP (all integration test suites)", ksp_axis(results), kotlin_versions, lambda result: result.ksp),
         version_table("Hibernate", processor_axis(results, "hibernate"), kotlin_versions, processor_version),
         version_table("MapStruct", processor_axis(results, "mapstruct"), kotlin_versions, processor_version),
@@ -174,9 +180,13 @@ def version_table(
 
 def cell(results: list[Result]) -> str:
     counted = [result for result in results if result.zaehlt()]
-    if not counted:
-        return CELL_NOT_APPLICABLE if results else ""
-    return CELL_PASSED if all(result.bestanden() for result in counted) else CELL_FAILED
+    if counted and not all(result.bestanden() for result in counted):
+        return CELL_FAILED
+    if any(result.ungetestet() for result in results):
+        return CELL_UNTESTED
+    if counted:
+        return CELL_PASSED
+    return CELL_NOT_APPLICABLE if results else ""
 
 
 def failure_list(results: list[Result]) -> str:
