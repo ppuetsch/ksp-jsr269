@@ -19,7 +19,7 @@ dependencies {
     // Hibernate with Panache ("Panache Next") generates the repository implementations with its annotation
     // processor; ksp-jsr269 runs it under KSP instead of kapt
     ksp(quarkusBom)
-    ksp("io.github.ppuetsch:ksp-jsr269:0.3.0")
+    ksp("io.github.ppuetsch:ksp-jsr269:0.2.1")
     ksp("io.quarkus:quarkus-data-processor")
 
     testImplementation("io.quarkus:quarkus-junit5")
