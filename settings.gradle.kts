@@ -21,7 +21,17 @@ include(":ksp-jsr269-gradle-plugin")
 project(":ksp-jsr269-gradle-plugin").projectDir = file("gradle-plugin")
 
 // Per annotation processor, the same Kotlin sources, processed once through this bridge under KSP and once by kapt.
-listOf("hibernate", "mapstruct", "immutables", "spring-boot", "querydsl", "picocli", "auto-factory", "eventbus").forEach { processor ->
+listOf(
+    "hibernate",
+    "mapstruct",
+    "immutables",
+    "spring-boot",
+    "querydsl",
+    "picocli",
+    "auto-factory",
+    "eventbus",
+    "jooby",
+).forEach { processor ->
     include(":integration-tests:$processor:with-ksp")
     include(":integration-tests:$processor:with-kapt")
 }

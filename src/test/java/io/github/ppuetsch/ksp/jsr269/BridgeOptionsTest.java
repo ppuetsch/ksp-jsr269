@@ -22,6 +22,13 @@ class BridgeOptionsTest {
     }
 
     @Test
+    void kotlinMetadataIsOnUnlessTurnedOff() {
+        assertEquals(true, BridgeOptions.kotlinMetadata(Map.of()));
+        assertEquals(true, BridgeOptions.kotlinMetadata(Map.of(BridgeOptions.KOTLIN_METADATA, "true")));
+        assertEquals(false, BridgeOptions.kotlinMetadata(Map.of(BridgeOptions.KOTLIN_METADATA, " FALSE ")));
+    }
+
+    @Test
     void allOpenAnnotationsHaveTheirOwnOption() {
         final var options = Map.of(
                 BridgeOptions.ALL_OPEN_ANNOTATIONS, "jakarta.persistence.Entity",

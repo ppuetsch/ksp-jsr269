@@ -50,7 +50,7 @@ final class KspTypeElement extends AbstractKspElement implements TypeElement {
                 .toList());
         this.enclosedElements = memoize(() -> new MemberCollector(model, this).collect());
         this.superTypes = memoize(this::resolveSuperTypes);
-        this.annotations = memoize(() -> model.annotationMirrors(declaration));
+        this.annotations = memoize(() -> model.classAnnotationMirrors(declaration));
     }
 
     KSClassDeclaration declaration() {

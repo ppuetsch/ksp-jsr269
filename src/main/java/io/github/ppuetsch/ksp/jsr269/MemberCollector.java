@@ -50,7 +50,7 @@ final class MemberCollector {
         for (KSDeclaration member : toList(declaration.getDeclarations())) {
             if (member instanceof KSPropertyDeclaration property) {
                 addProperty(property);
-            } else if (member instanceof KSFunctionDeclaration function) {
+            } else if (member instanceof KSFunctionDeclaration function && !isAnnotationConstructor(function)) {
                 addFunction(function);
             } else if (member instanceof KSClassDeclaration nested) {
                 addNestedClass(nested);
@@ -66,6 +66,12 @@ final class MemberCollector {
 
     private boolean isAnnotationType() {
         return declaration.getClassKind() == ClassKind.ANNOTATION_CLASS;
+    }
+
+    /** KSP gives a Kotlin annotation class the constructor of its declaration; the class file has none. */
+    private boolean isAnnotationConstructor(KSFunctionDeclaration function) {
+        return isAnnotationType()
+                && CONSTRUCTOR_NAME.equals(function.getSimpleName().asString());
     }
 
     private void addProperty(KSPropertyDeclaration property) {
@@ -87,7 +93,7 @@ final class MemberCollector {
                 owner,
                 new KspExecutableElement.Spec(
                         ElementKind.METHOD,
-                        property.getSimpleName().asString(),
+                        annotationMemberName(property),
                         EnumSet.of(Modifier.PUBLIC, Modifier.ABSTRACT),
                         () -> model.javaType(property.getType().resolve(), model.jvmSignature(property), false),
                         List::of,
@@ -96,6 +102,16 @@ final class MemberCollector {
                         false,
                         false,
                         property)));
+    }
+
+    /**
+     * The name of the method Kotlin compiles the property to: its own name, unless {@code @get:JvmName} renames it, as
+     * {@code kotlin.Metadata} does with all of its members.
+     */
+    private String annotationMemberName(KSPropertyDeclaration property) {
+        final var getter = property.getGetter();
+        final var jvmName = getter == null ? null : model.resolver().getJvmName(getter);
+        return jvmName == null ? property.getSimpleName().asString() : jvmName;
     }
 
     private void addJavaField(KSPropertyDeclaration field) {

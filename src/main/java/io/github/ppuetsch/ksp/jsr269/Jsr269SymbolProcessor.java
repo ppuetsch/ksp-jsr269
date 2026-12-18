@@ -54,6 +54,7 @@ final class Jsr269SymbolProcessor implements SymbolProcessor {
                 toList(resolver.getNewFiles()),
                 processingEnvironment.errorRaised());
         dispatch(round);
+        processingEnvironment.roundProcessed();
         return List.of();
     }
 
@@ -77,6 +78,7 @@ final class Jsr269SymbolProcessor implements SymbolProcessor {
             dispatch(KspRoundEnvironment.last(
                     processingEnvironment.getElementUtils(), processingEnvironment.errorRaised()));
         }
+        processingEnvironment.lastRoundProcessed();
     }
 
     private void initializeOnce() {

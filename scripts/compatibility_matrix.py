@@ -32,7 +32,17 @@ OLDEST_KOTLIN = "2.2.0"
 RELEASE_WINDOW = timedelta(days=548)
 VERSIONS_TO_DATE = 250
 KOTLIN_BOUND_KSP_PATTERN = re.compile(r"^(?P<kotlin>\d+\.\d+\.\d+)-\d+\.\d+\.\d+$")
-SUITES = ["hibernate", "mapstruct", "immutables", "spring-boot", "querydsl", "picocli", "auto-factory", "eventbus"]
+SUITES = [
+    "hibernate",
+    "mapstruct",
+    "immutables",
+    "spring-boot",
+    "querydsl",
+    "picocli",
+    "auto-factory",
+    "eventbus",
+    "jooby",
+]
 KSP_AXIS = "KSP"
 RELEASE_LINE_PATTERN = re.compile(r"^\d+\.\d+")
 
@@ -91,6 +101,7 @@ PROCESSOR_AXES = [
     ProcessorAxis("picocli", "picocli", "info.picocli:picocli-codegen", job_per_release_line=False),
     ProcessorAxis("AutoFactory", "auto-factory", "com.google.auto.factory:auto-factory", job_per_release_line=False),
     ProcessorAxis("EventBus", "eventbus", "org.greenrobot:eventbus-annotation-processor", job_per_release_line=False),
+    ProcessorAxis("jooby", "jooby", "io.jooby:jooby-apt", job_per_release_line=False),
 ]
 
 

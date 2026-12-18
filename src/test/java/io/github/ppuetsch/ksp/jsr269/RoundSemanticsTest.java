@@ -31,6 +31,9 @@ class RoundSemanticsTest {
      */
     private static final String NOT_NULL = "org.jetbrains.annotations.NotNull";
 
+    /** On every Kotlin class, as on the stubs kapt hands {@code javac}. */
+    private static final String KOTLIN_METADATA = "kotlin.Metadata";
+
     private static final String SERVICE = """
 			package demo
 
@@ -85,7 +88,8 @@ class RoundSemanticsTest {
 
         assertEquals(
                 List.of(
-                        new ProbeProcessor.Round(Set.of(MARKER, TAG, NOT_NULL), Set.of("demo.Service"), false),
+                        new ProbeProcessor.Round(
+                                Set.of(KOTLIN_METADATA, MARKER, TAG, NOT_NULL), Set.of("demo.Service"), false),
                         new ProbeProcessor.Round(Set.of(), Set.of(), true)),
                 processor.rounds());
     }
@@ -97,7 +101,8 @@ class RoundSemanticsTest {
 
         compile(claiming, later);
 
-        assertEquals(Set.of(TAG, NOT_NULL), later.rounds().get(0).annotations());
+        assertEquals(
+                Set.of(KOTLIN_METADATA, TAG, NOT_NULL), later.rounds().get(0).annotations());
     }
 
     @Test

@@ -227,6 +227,8 @@ spotless {
     }
     kotlin {
         target("integration-tests/**/*.kt")
+        // jooby's processor generates Kotlin, which the build directories of the integration tests then contain
+        targetExclude("integration-tests/**/build/**")
         ktlint(
             libs.versions.ktlint.engine
                 .get(),
@@ -364,6 +366,7 @@ val integrationTestSuites =
         "auto-factory" to mapOf(),
         // the index class the processor generates; it refuses to run without one
         "eventbus" to mapOf("eventBusIndex" to "org.example.events.OrderEventIndex"),
+        "jooby" to mapOf(),
     )
 val androidFloorVersions =
     mapOf(
@@ -433,10 +436,13 @@ fun configureIntegrationTestProject(
         dependencyLocking {
             lockAllConfigurations()
         }
-        // AutoFactory 1.1.0 requires Guava 32.1.3, which has a known vulnerability; raised before resolution, so that
-        // not even its metadata is downloaded and verified
-        dependencies.components.withModule<RaiseDependencyToFloor>("com.google.auto.factory:auto-factory") {
-            params("com.google.guava:guava", guavaFloor)
+        // AutoFactory 1.1.0 requires Guava 32.1.3, and the Checkstyle that jooby's processor brings for reading Javadoc
+        // Guava 33.7.1, both with a known vulnerability; raised before resolution, so that not even their metadata is
+        // downloaded and verified
+        listOf("com.google.auto.factory:auto-factory", "com.puppycrawl.tools:checkstyle").forEach { module ->
+            dependencies.components.withModule<RaiseDependencyToFloor>(module) {
+                params("com.google.guava:guava", guavaFloor)
+            }
         }
 
         extensions.configure<AllOpenExtension> {

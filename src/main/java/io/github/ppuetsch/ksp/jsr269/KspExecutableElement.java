@@ -7,6 +7,7 @@ import static java.util.stream.Collectors.joining;
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration;
 import com.google.devtools.ksp.symbol.KSNode;
 import com.google.devtools.ksp.symbol.KSPropertyAccessor;
+import com.google.devtools.ksp.symbol.KSPropertyDeclaration;
 import com.google.devtools.ksp.symbol.KSType;
 import com.google.devtools.ksp.symbol.KSTypeParameter;
 import java.util.List;
@@ -154,7 +155,17 @@ final class KspExecutableElement extends AbstractKspElement implements Executabl
     @Override
     public @Nullable AnnotationValue getDefaultValue() {
         final boolean isAnnotationMember = owner.getKind() == ElementKind.ANNOTATION_TYPE;
-        return isAnnotationMember ? model.annotationDefault(owner, spec.name()) : null;
+        return isAnnotationMember ? model.annotationDefault(owner, sourceName(), spec.name()) : null;
+    }
+
+    /**
+     * The name in the source, by which KSP names annotation arguments: an annotation member of a Kotlin annotation
+     * class is a property, and its method may be renamed with {@code @get:JvmName}.
+     */
+    String sourceName() {
+        return spec.node() instanceof KSPropertyDeclaration property
+                ? property.getSimpleName().asString()
+                : spec.name();
     }
 
     @Override

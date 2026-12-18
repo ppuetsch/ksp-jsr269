@@ -58,6 +58,11 @@ class ElementApiTest {
 			@Option(label = "set")
 			class WithOption
 
+			annotation class Renamed(@get:JvmName("lv") val level: Int = 2, val label: String = "none")
+
+			@Renamed(level = 5)
+			class WithRenamed
+
 			@Tag("one")
 			@Tag("two")
 			class Tagged
@@ -151,6 +156,7 @@ class ElementApiTest {
     void repeatedAnnotationsAppearInTheirContainer() {
         final var mirrors =
                 inspect(environment -> typeElement(environment, "demo.Tagged").getAnnotationMirrors().stream()
+                        .filter(mirror -> !KotlinMetadataTest.isKotlinMetadata(mirror))
                         .map(Object::toString)
                         .toList());
 
@@ -158,6 +164,24 @@ class ElementApiTest {
         assertEquals(
                 List.of("@" + Tags.class.getCanonicalName() + "({@" + tag + "(\"one\"), @" + tag + "(\"two\")})"),
                 mirrors);
+    }
+
+    /** As in the class file: {@code kotlin.Metadata} names all of its members this way. */
+    @Test
+    void annotationMembersAreNamedLikeTheirMethodsAndAnnotationsHaveNoConstructor() {
+        final var answers = inspect(environment -> {
+            final var renamed = typeElement(environment, "demo.Renamed");
+            final var usage = typeElement(environment, "demo.WithRenamed").getAnnotationMirrors().stream()
+                    .filter(mirror -> mirror.getAnnotationType().asElement().equals(renamed))
+                    .findFirst()
+                    .orElseThrow();
+            return List.of(
+                    renamed.getEnclosedElements().toString(),
+                    usage.getElementValues().toString(),
+                    method(renamed, "lv").getDefaultValue().toString());
+        });
+
+        assertEquals(List.of("[lv(), label()]", "{lv()=5}", "2"), answers);
     }
 
     @Test

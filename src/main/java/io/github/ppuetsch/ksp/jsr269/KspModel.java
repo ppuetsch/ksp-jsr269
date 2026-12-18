@@ -118,6 +118,8 @@ final class KspModel {
      */
     private final Set<String> allOpenAnnotations;
 
+    private final boolean kotlinMetadata;
+
     private @Nullable Resolver resolver;
     private final Map<String, KspTypeElement> typeElements = new HashMap<>();
     private final Map<String, KspPackageElement> packageElements = new HashMap<>();
@@ -131,11 +133,16 @@ final class KspModel {
     private final Map<String, KSAnnotation> annotationUsagesByType = new HashMap<>();
 
     KspModel(Set<String> allOpenAnnotations) {
+        this(allOpenAnnotations, true);
+    }
+
+    KspModel(Set<String> allOpenAnnotations, boolean kotlinMetadata) {
         this.allOpenAnnotations = Set.copyOf(allOpenAnnotations);
+        this.kotlinMetadata = kotlinMetadata;
     }
 
     static KspModel fromOptions(Map<String, String> options) {
-        return new KspModel(BridgeOptions.allOpenAnnotations(options));
+        return new KspModel(BridgeOptions.allOpenAnnotations(options), BridgeOptions.kotlinMetadata(options));
     }
 
     void beginRound(Resolver roundResolver) {
@@ -570,6 +577,24 @@ final class KspModel {
         return annotationMirrors(annotationsOf(annotated));
     }
 
+    /**
+     * A class compiled from Kotlin also carries {@code kotlin.Metadata}, first, as in kapt's stubs; see
+     * {@link KotlinMetadataAnnotation}.
+     */
+    List<AnnotationMirror> classAnnotationMirrors(KSClassDeclaration declaration) {
+        final var annotations = annotationMirrors(declaration);
+        final boolean compiledFromKotlin =
+                declaration.getOrigin() == Origin.KOTLIN || declaration.getOrigin() == Origin.KOTLIN_LIB;
+        final var metadata = kotlinMetadata && compiledFromKotlin ? KotlinMetadataAnnotation.ofClass(this) : null;
+        if (metadata == null) {
+            return annotations;
+        }
+        final var withMetadata = new ArrayList<AnnotationMirror>(annotations.size() + 1);
+        withMetadata.add(metadata);
+        withMetadata.addAll(annotations);
+        return List.copyOf(withMetadata);
+    }
+
     List<AnnotationMirror> annotationMirrors(List<KSAnnotation> annotations) {
         return AnnotationContainers.withRepeatedInContainers(annotations.stream()
                 .map(annotation -> new AnnotationContainers.Usage(
@@ -628,18 +653,18 @@ final class KspModel {
      * {@code @Mapper}; the usage then carries them. Without a usage, the annotation class on the processor
      * class path is the remaining source.
      */
-    @Nullable AnnotationValue annotationDefault(TypeElement annotationType, String memberName) {
+    @Nullable AnnotationValue annotationDefault(TypeElement annotationType, String sourceName, String methodName) {
         final var usage =
                 annotationUsagesByType.get(annotationType.getQualifiedName().toString());
         if (usage != null) {
             for (var argument : usage.getDefaultArguments()) {
                 final var argumentName = argument.getName();
-                if (argumentName != null && argumentName.asString().equals(memberName)) {
+                if (argumentName != null && argumentName.asString().equals(sourceName)) {
                     return annotationValue(argument.getValue());
                 }
             }
         }
-        return AnnotationDefaults.defaultValue(this, annotationType, memberName);
+        return AnnotationDefaults.defaultValue(this, annotationType, methodName);
     }
 
     private KspAnnotationMirror.Values annotationValues(KSAnnotation annotation, DeclaredType annotationType) {
@@ -659,11 +684,17 @@ final class KspModel {
                 Collections.unmodifiableMap(explicit), Collections.unmodifiableMap(withDefaults));
     }
 
+    /** KSP names arguments by their name in the source, which differs where {@code @get:JvmName} renames them. */
+    private static boolean isNamed(ExecutableElement member, String name) {
+        final boolean sourceNamed = member instanceof KspExecutableElement kotlinMember
+                && kotlinMember.sourceName().equals(name);
+        return sourceNamed || member.getSimpleName().contentEquals(name);
+    }
+
     private ExecutableElement annotationMember(DeclaredType annotationType, String name) {
         final var annotationElement = (TypeElement) annotationType.asElement();
         for (var member : annotationElement.getEnclosedElements()) {
-            if (member instanceof ExecutableElement method
-                    && method.getSimpleName().contentEquals(name)) {
+            if (member instanceof ExecutableElement method && isNamed(method, name)) {
                 return method;
             }
         }

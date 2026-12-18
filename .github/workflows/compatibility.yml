@@ -1,7 +1,7 @@
 name: Compatibility
 
 # Builds the integration tests against every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct,
-# Spring Boot, QueryDSL, picocli, AutoFactory and EventBus release of the last 18 months, and at least the newest of
+# Spring Boot, QueryDSL, picocli, AutoFactory, EventBus and jooby release of the last 18 months, and at least the newest of
 # each (see scripts/compatibility_matrix.py), and publishes the result as
 # COMPATIBILITY.md and the "works with" badges on the compatibility-report branch.
 

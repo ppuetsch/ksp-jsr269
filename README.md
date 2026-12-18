@@ -21,6 +21,7 @@
 [![works with picocli](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fpicocli.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with AutoFactory](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fauto-factory.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with EventBus](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Feventbus.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with jooby](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fjooby.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 
 Runs Java annotation processors (JSR 269) on Kotlin sources through [KSP](https://kotlinlang.org/docs/ksp-overview.html),
 without kapt.
@@ -71,11 +72,36 @@ Generated Java sources end up in `build/generated/ksp/main/java` and are compile
 Panache ("Panache Next") in Kotlin, whose repositories Quarkus' processor generates through the bridge.
 Processor options go into `ksp { arg("name", "value") }`, the counterpart of `javac -Aname=value`.
 
+### Tested processors
+
+Each of these runs in the integration tests, where ksp-jsr269 has to generate exactly what kapt generates; with the
+Gradle plugin applied, the line in the middle is all a build needs. The example is a complete Gradle project:
+`with-ksp/build.gradle.kts` is the build, `fixtures` the Kotlin sources and the tests of the generated code, and
+`with-kapt` the same project with kapt, for comparison.
+
+| Processor | Dependency | Example |
+|---|---|---|
+| [Hibernate Processor](https://docs.hibernate.org/orm/current/introduction/html_single/#generator) (JPA metamodel, Jakarta Data) | `ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3")` | [hibernate](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/hibernate) |
+| [MapStruct](https://mapstruct.org/) | `ksp("org.mapstruct:mapstruct-processor:1.6.3")` | [mapstruct](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/mapstruct) |
+| [Immutables](https://immutables.github.io/) | `ksp("org.immutables:value:2.12.3")` | [immutables](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/immutables) |
+| [Spring Boot configuration processor](https://docs.spring.io/spring-boot/specification/configuration-metadata/annotation-processor.html) | `ksp("org.springframework.boot:spring-boot-configuration-processor:4.2.1")` | [spring-boot](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/spring-boot) |
+| [QueryDSL](https://github.com/OpenFeign/querydsl) (OpenFeign fork), JPA | `ksp("io.github.openfeign.querydsl:querydsl-apt:7.8:jpa")` and `ksp("jakarta.persistence:jakarta.persistence-api:3.2.0")` | [querydsl](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/querydsl) |
+| [picocli](https://picocli.info/) native-image configuration | `ksp("info.picocli:picocli-codegen:4.7.7")` | [picocli](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/picocli) |
+| [AutoFactory](https://github.com/google/auto/tree/main/factory) | `ksp("com.google.auto.factory:auto-factory:1.1.0")` | [auto-factory](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/auto-factory) |
+| [EventBus](https://github.com/greenrobot/EventBus) subscriber index | `ksp("org.greenrobot:eventbus-annotation-processor:3.3.1")` and `ksp { arg("eventBusIndex", "com.example.MyEventBusIndex") }` | [eventbus](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/eventbus) |
+| [jooby](https://jooby.io/) MVC routes, generated as Kotlin (from ksp-jsr269 0.4.0) | `ksp("io.jooby:jooby-apt:4.6.0")` | [jooby](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/jooby) |
+| [Lynx](https://lynxjs.org/) custom elements (Android) | `ksp("org.lynxsdk.lynx:lynx-processor:4.3.0")` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
+
+Versions are those of the integration tests; the "works with" badges show which others are tested.
+The Hibernate and QueryDSL examples configure the allopen plugin for JPA entities, which the Gradle plugin passes on.
+Processors not in the list are welcome to be tried; please report those that fail as an issue.
+
 ### Options
 
 | Option | Meaning |
 |---|---|
 | `jsr269.processors` | Comma-separated class names of the processors to run. Without it, every processor registered on the KSP classpath runs. |
+| `jsr269.kotlinMetadata` | `false` leaves out the `kotlin.Metadata` annotation of Kotlin classes (see [What processors see](#what-processors-see)), for a processor that reads the serialized declarations in it and fails on empty ones. |
 | `jsr269.allOpenAnnotations` | Comma-separated annotations the Kotlin allopen plugin is configured with (including presets such as `plugin.spring`). KSP sees classes as declared, but the plugin makes them open in the class file, which changes the signatures Kotlin generates (`List<? extends Book>` instead of `List<Book>`). The Gradle plugin sets it from the allopen configuration. |
 
 For example, for JPA entities opened by the allopen plugin, in a build without the Gradle plugin:
@@ -117,6 +143,11 @@ full rebuild then.
 - `getAnnotation(Class)` works, with `MirroredTypeException` for `Class` members as in `javac`.
 - KDoc is the doc comment, `@Throws` declares checked exceptions, `fun interface`s are functional interfaces.
 - Diagnostics are reported at the Kotlin declaration they refer to.
+- Classes compiled from Kotlin carry `kotlin.Metadata`, as in kapt's stubs, so processors such as jooby's that tell
+  Kotlin from Java by it generate Kotlin. It gives the kind and the metadata version; the serialized declarations
+  (`d1`, `d2`) are empty.
+- The option `kapt.kotlin.generated` names a directory: Kotlin sources a processor writes there are compiled and
+  processed in the next round, as with kapt.
 
 ## Limitations
 
@@ -135,9 +166,9 @@ Please report processors that fail or behave differently than under kapt as an i
 
 ## How it is tested
 
-- For each of eight annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
+- For each of nine annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
   Kotlin sources (`integration-tests/<processor>/fixtures`), once through ksp-jsr269 and once through kapt.
-  `compareWithKapt` fails unless both generate byte-identical Java sources and resources. Both variants then run the
+  `compareWithKapt` fails unless both generate byte-identical Java and Kotlin sources and resources. Both variants then run the
   same tests against the generated code:
   - [Hibernate Processor](https://docs.hibernate.org/orm/current/introduction/html_single/#generator): JPA static
     metamodel, Jakarta Data repositories, `@HQL` and `@Find` methods, tested against an H2 database
@@ -158,6 +189,8 @@ Please report processors that fail or behave differently than under kapt as an i
     priority and sticky options and a subscriber subclass, delivering events through it. EventBus writes the index in
     the order of a `HashMap` keyed by elements, which javac hashes by identity, so for this one file only the lines,
     not their order, have to match
+  - [jooby](https://jooby.io/) (`jooby-apt`): the route class of an MVC controller, which jooby generates as Kotlin
+    for a Kotlin controller, with path, optional query and posted parameters, tested through jooby's `MockRouter`
 - `integration-tests/android` does the same in an Android library built with the Android Gradle plugin 9 and its
   built-in Kotlin, where kapt needs the `com.android.legacy-kapt` plugin: [Lynx](https://lynxjs.org/) generates the
   property setter, method invoker and behavior registry of a custom element written in Kotlin, and EventBus the
@@ -171,7 +204,7 @@ Please report processors that fail or behave differently than under kapt as an i
   incremental mode, which sources are processed again after a change for each incremental category.
 - Every week, the [compatibility workflow](.github/workflows/compatibility.yml) repeats the comparison with kapt for
   every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct, Spring Boot, QueryDSL, picocli,
-  AutoFactory and EventBus release of the last 18 months, and at least the newest release of each (about 4,000
+  AutoFactory, EventBus and jooby release of the last 18 months, and at least the newest release of each (about 4,800
   builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
   "works with" badges above. Locally, one combination builds with, for example,
   `./gradlew --dependency-verification=off --write-locks -Pcompatibility.kotlin=2.2.10 -Pcompatibility.hibernate=7.1.0.Final :integration-tests:hibernate:with-ksp:compareWithKapt`
