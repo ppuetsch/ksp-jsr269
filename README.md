@@ -158,6 +158,12 @@ Please report processors that fail or behave differently than under kapt as an i
     priority and sticky options and a subscriber subclass, delivering events through it. EventBus writes the index in
     the order of a `HashMap` keyed by elements, which javac hashes by identity, so for this one file only the lines,
     not their order, have to match
+- `integration-tests/android` does the same in an Android library built with the Android Gradle plugin 9 and its
+  built-in Kotlin, where kapt needs the `com.android.legacy-kapt` plugin: [Lynx](https://lynxjs.org/) generates the
+  property setter, method invoker and behavior registry of a custom element written in Kotlin, and EventBus the
+  subscriber index for subscribers with Android's thread modes. Both are compared with kapt for the `debug` variant.
+  It needs an Android SDK (`ANDROID_HOME`), and the compatibility workflow leaves it out, as the Android Gradle plugin
+  requires a newer Kotlin Gradle plugin than the oldest Kotlin it tests.
 - The Gradle plugin's tests apply it with the Kotlin, KSP and allopen plugins, and a functional test builds a Kotlin
   project with MapStruct that declares nothing but the processor.
 - The unit tests run KSP in-process: the Java view of Kotlin declarations is checked against `javap` output of the

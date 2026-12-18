@@ -3,13 +3,18 @@
 
 val kaptProjectPath = project.parent!!.path + ":with-kapt"
 val kaptBuildDirectory = project(kaptProjectPath).layout.buildDirectory
-val kaptGeneratedSources = kaptBuildDirectory.dir("generated/source/kapt/main")
-val kspGeneratedSources = layout.buildDirectory.dir("generated/ksp/main/java")
+
+// "main" in a Kotlin JVM project; an Android project processes each variant, of which the comparison takes one
+val variant = findProperty("compareWithKapt.variant") as? String ?: "main"
+val variantInTaskNames = if (variant == "main") "" else variant.replaceFirstChar(Char::uppercase)
+
+val kaptGeneratedSources = kaptBuildDirectory.dir("generated/source/kapt/$variant")
+val kspGeneratedSources = layout.buildDirectory.dir("generated/ksp/$variant/java")
 
 // kapt writes resources of StandardLocation.CLASS_OUTPUT next to the classes it would generate, and those of
 // SOURCE_OUTPUT next to the sources; KSP writes every resource to its resource output
-val kaptGeneratedResources = kaptBuildDirectory.dir("tmp/kapt3/classes/main")
-val kspGeneratedResources = layout.buildDirectory.dir("generated/ksp/main/resources")
+val kaptGeneratedResources = kaptBuildDirectory.dir("tmp/kapt3/classes/$variant")
+val kspGeneratedResources = layout.buildDirectory.dir("generated/ksp/$variant/resources")
 
 // Generated files whose line order the processor leaves undefined, for example by iterating a HashMap keyed by
 // elements, which javac hashes by identity: for them, only the lines themselves have to match.
@@ -69,7 +74,7 @@ val compareWithKapt =
     tasks.register("compareWithKapt") {
         description = "Fails if KSP generates different Java sources than kapt does for the same Kotlin code."
         group = "verification"
-        dependsOn("kspKotlin", "$kaptProjectPath:kaptKotlin")
+        dependsOn("ksp${variantInTaskNames}Kotlin", "$kaptProjectPath:kapt${variantInTaskNames}Kotlin")
         inputs.files(kaptGeneratedSources, kspGeneratedSources, kaptGeneratedResources, kspGeneratedResources)
         doLast {
             val kaptFiles = generatedFiles(kaptGeneratedSources.get().asFile, kaptGeneratedResources.get().asFile)
