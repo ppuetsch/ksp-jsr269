@@ -46,7 +46,7 @@ Apply the Gradle plugin next to KSP, and add the annotation processors to the `k
 plugins {
     kotlin("jvm") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.16"
-    id("io.github.ppuetsch.ksp-jsr269") version "0.3.0"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.4.0"
 }
 
 dependencies {
@@ -62,7 +62,7 @@ Without the plugin, ksp-jsr269 goes into the `ksp` configuration next to the pro
 
 ```kotlin
 dependencies {
-    ksp("io.github.ppuetsch:ksp-jsr269:0.3.0")
+    ksp("io.github.ppuetsch:ksp-jsr269:0.4.0")
     ksp("org.hibernate.orm:hibernate-processor:8.0.0.CR3")
 }
 ```
@@ -303,8 +303,8 @@ Each release carries the jars, their PGP signatures, a CycloneDX SBOM and the pu
 
 ```
 gpg --import signing-key.asc
-gpg --verify ksp-jsr269-0.3.0.jar.asc ksp-jsr269-0.3.0.jar
-gh attestation verify ksp-jsr269-0.3.0.jar --repo ppuetsch/ksp-jsr269
+gpg --verify ksp-jsr269-0.4.0.jar.asc ksp-jsr269-0.4.0.jar
+gh attestation verify ksp-jsr269-0.4.0.jar --repo ppuetsch/ksp-jsr269
 ```
 
 ## License
