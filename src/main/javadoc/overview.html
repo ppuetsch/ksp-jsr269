@@ -17,7 +17,7 @@ unchanged, and a project that already uses KSP can drop kapt altogether.</p>
 plugins {
     kotlin("jvm") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.16"
-    id("io.github.ppuetsch.ksp-jsr269") version "0.3.0"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.4.0"
 }
 
 dependencies {
@@ -25,7 +25,7 @@ dependencies {
 }
 }</pre>
 <p>The plugin adds the bridge of its own version wherever KSP has processors to run, and passes the annotations
-of the Kotlin allopen plugin on to it. Without the plugin, {@code ksp("io.github.ppuetsch:ksp-jsr269:0.3.0")}
+of the Kotlin allopen plugin on to it. Without the plugin, {@code ksp("io.github.ppuetsch:ksp-jsr269:0.4.0")}
 goes into the {@code ksp} configuration next to the processors.</p>
 <p>The generated Java sources end up in {@code build/generated/ksp/main/java} and are compiled with the Kotlin
 code, as with kapt. The <a href="https://github.com/ppuetsch/ksp-jsr269#tested-processors">tested processors</a>
