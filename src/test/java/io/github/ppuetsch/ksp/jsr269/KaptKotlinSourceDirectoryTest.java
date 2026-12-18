@@ -9,6 +9,10 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -30,6 +34,7 @@ class KaptKotlinSourceDirectoryTest {
 			""";
 
     private static final String GENERATED_PATH = "demo/Greeting.kt";
+    private static final String OWNER_ONLY = "owner only";
 
     private static final String GENERATED_SOURCE = """
 			package demo
@@ -71,6 +76,21 @@ class KaptKotlinSourceDirectoryTest {
         assertFalse(Files.exists(directory.get()));
     }
 
+    /** It lies in the shared temporary directory, where others must not put sources the build would compile. */
+    @Test
+    void onlyItsOwnerMayAccessTheDirectory() {
+        final var access = new AtomicReference<String>();
+        final var processor = ProbeProcessor.supporting("*").inspecting((round, environment) -> {
+            if (access.get() == null) {
+                access.set(describeAccess(kaptDirectory(environment)));
+            }
+        });
+
+        new KspCompilation(workingDirectory).source("demo/Greeter.kt", SOURCES).runProcessors(processor);
+
+        assertEquals(OWNER_ONLY, access.get());
+    }
+
     @Test
     void aDirectoryNamedByTheBuildIsKept() {
         final var named = workingDirectory.resolve("named").toString();
@@ -96,6 +116,24 @@ class KaptKotlinSourceDirectoryTest {
                 write(directory.get().resolve(GENERATED_PATH));
             }
         });
+    }
+
+    private static String describeAccess(Path directory) {
+        try {
+            final var posix = Files.getFileAttributeView(directory, PosixFileAttributeView.class);
+            if (posix != null) {
+                final var permissions =
+                        PosixFilePermissions.toString(posix.readAttributes().permissions());
+                return permissions.equals("rwx------") ? OWNER_ONLY : permissions;
+            }
+            final var accessControl = Files.getFileAttributeView(directory, AclFileAttributeView.class);
+            final var owner = accessControl.getOwner();
+            final boolean onlyOwnerAllowed = accessControl.getAcl().stream()
+                    .allMatch(entry -> entry.principal().equals(owner) && entry.type() == AclEntryType.ALLOW);
+            return onlyOwnerAllowed ? OWNER_ONLY : accessControl.getAcl().toString();
+        } catch (IOException cause) {
+            throw new UncheckedIOException(cause);
+        }
     }
 
     private static Path kaptDirectory(ProcessingEnvironment environment) {

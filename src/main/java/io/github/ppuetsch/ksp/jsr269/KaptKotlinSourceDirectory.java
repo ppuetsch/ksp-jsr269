@@ -1,17 +1,22 @@
 package io.github.ppuetsch.ksp.jsr269;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Logger;
 import java.util.stream.Stream;
 
 /**
@@ -26,7 +31,8 @@ final class KaptKotlinSourceDirectory {
     private static final String TEMPORARY_DIRECTORY_PREFIX = "ksp-jsr269-kotlin";
     private static final String POSIX_ATTRIBUTE_VIEW = "posix";
     private static final String OWNER_ONLY_PERMISSIONS = "rwx------";
-    private static final Logger LOGGER = Logger.getLogger(KaptKotlinSourceDirectory.class.getName());
+    private static final String ACL_ATTRIBUTE = "acl:acl";
+    private static final String USER_NAME = "user.name";
 
     private final Path directory;
 
@@ -47,29 +53,35 @@ final class KaptKotlinSourceDirectory {
     }
 
     private static Path ownerOnlyTemporaryDirectory() throws IOException {
-        final boolean posix =
-                FileSystems.getDefault().supportedFileAttributeViews().contains(POSIX_ATTRIBUTE_VIEW);
-        if (posix) {
-            return Files.createTempDirectory(
-                    TEMPORARY_DIRECTORY_PREFIX,
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_ONLY_PERMISSIONS)));
-        }
-        return restrictedToOwnerIfPossible(
-                Files.createTempDirectory(TEMPORARY_DIRECTORY_PREFIX).toFile());
+        final var fileSystem = FileSystems.getDefault();
+        final boolean posix = fileSystem.supportedFileAttributeViews().contains(POSIX_ATTRIBUTE_VIEW);
+        final FileAttribute<?> ownerOnly = posix
+                ? PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_ONLY_PERMISSIONS))
+                : ownerOnlyAccessControlList(fileSystem);
+        return Files.createTempDirectory(TEMPORARY_DIRECTORY_PREFIX, ownerOnly);
     }
 
-    /**
-     * Without POSIX permissions, as on Windows, a file system may not tell the owner from others; the temporary
-     * directory there belongs to the user anyway.
-     */
-    private static Path restrictedToOwnerIfPossible(File directory) {
-        final boolean readableByOwnerOnly = directory.setReadable(true, true);
-        final boolean writableByOwnerOnly = directory.setWritable(true, true);
-        final boolean executableByOwnerOnly = directory.setExecutable(true, true);
-        if (!(readableByOwnerOnly && writableByOwnerOnly && executableByOwnerOnly)) {
-            LOGGER.fine(() -> "File system cannot restrict " + directory + " to its owner");
-        }
-        return directory.toPath();
+    /** Windows has no POSIX permissions, but an access control list that allows only the user, inherited inside. */
+    private static FileAttribute<List<AclEntry>> ownerOnlyAccessControlList(FileSystem fileSystem) throws IOException {
+        final var owner =
+                fileSystem.getUserPrincipalLookupService().lookupPrincipalByName(System.getProperty(USER_NAME));
+        final var ownerMayDoAnything = AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(owner)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT)
+                .build();
+        return new FileAttribute<>() {
+            @Override
+            public String name() {
+                return ACL_ATTRIBUTE;
+            }
+
+            @Override
+            public List<AclEntry> value() {
+                return List.of(ownerMayDoAnything);
+            }
+        };
     }
 
     /** The options with this directory as {@value #OPTION}, unless the build names a directory itself. */
