@@ -50,7 +50,7 @@ final class MemberCollector {
         for (KSDeclaration member : toList(declaration.getDeclarations())) {
             if (member instanceof KSPropertyDeclaration property) {
                 addProperty(property);
-            } else if (member instanceof KSFunctionDeclaration function) {
+            } else if (member instanceof KSFunctionDeclaration function && !isAnnotationConstructor(function)) {
                 addFunction(function);
             } else if (member instanceof KSClassDeclaration nested) {
                 addNestedClass(nested);
@@ -66,6 +66,12 @@ final class MemberCollector {
 
     private boolean isAnnotationType() {
         return declaration.getClassKind() == ClassKind.ANNOTATION_CLASS;
+    }
+
+    /** KSP gives a Kotlin annotation class the constructor of its declaration; the class file has none. */
+    private boolean isAnnotationConstructor(KSFunctionDeclaration function) {
+        return isAnnotationType()
+                && CONSTRUCTOR_NAME.equals(function.getSimpleName().asString());
     }
 
     private void addProperty(KSPropertyDeclaration property) {
@@ -270,9 +276,6 @@ final class MemberCollector {
         }
         final boolean constructor =
                 CONSTRUCTOR_NAME.equals(function.getSimpleName().asString());
-        if (constructor && isAnnotationType()) {
-            return;
-        }
         final boolean kotlin = !declaredInJava();
         final Supplier<JvmDescriptors.MethodDescriptor> descriptor =
                 memoize(() -> JvmDescriptors.parseMethod(model.jvmSignature(function)));
