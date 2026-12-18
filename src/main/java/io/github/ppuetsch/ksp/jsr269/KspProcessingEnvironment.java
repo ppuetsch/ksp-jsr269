@@ -24,9 +24,11 @@ final class KspProcessingEnvironment implements ProcessingEnvironment {
     private final KspFiler filer;
     private final KspElements elements;
     private final KspTypes types;
+    private final KaptKotlinSourceDirectory kaptKotlinSources;
 
     KspProcessingEnvironment(SymbolProcessorEnvironment environment, KspModel model) {
-        this.options = Map.copyOf(environment.getOptions());
+        this.kaptKotlinSources = KaptKotlinSourceDirectory.createTemporary();
+        this.options = kaptKotlinSources.addTo(environment.getOptions());
         this.messager = new KspMessager(environment.getLogger());
         this.filer = KspFiler.nonIncremental(environment.getCodeGenerator());
         this.types = new KspTypes(model);
@@ -39,6 +41,7 @@ final class KspProcessingEnvironment implements ProcessingEnvironment {
         this.filer = filer;
         this.types = shared.types;
         this.elements = shared.elements;
+        this.kaptKotlinSources = shared.kaptKotlinSources;
     }
 
     KspProcessingEnvironment forProcessor(Supplier<IncrementalCategory> incrementalCategory) {
@@ -51,6 +54,16 @@ final class KspProcessingEnvironment implements ProcessingEnvironment {
 
     void roundsFinished() {
         elements.roundsFinished();
+    }
+
+    /** Hands the Kotlin sources processors wrote into the directory kapt would compile to KSP. */
+    void roundProcessed() {
+        kaptKotlinSources.handOverTo(filer);
+    }
+
+    void lastRoundProcessed() {
+        roundProcessed();
+        kaptKotlinSources.delete();
     }
 
     @Override

@@ -109,6 +109,7 @@ PROCESSORS = [
     Processor("picocli", "picocli"),
     Processor("AutoFactory", "auto-factory"),
     Processor("EventBus", "eventbus"),
+    Processor("jooby", "jooby"),
 ]
 
 

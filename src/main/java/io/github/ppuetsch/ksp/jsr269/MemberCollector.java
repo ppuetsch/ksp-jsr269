@@ -87,7 +87,7 @@ final class MemberCollector {
                 owner,
                 new KspExecutableElement.Spec(
                         ElementKind.METHOD,
-                        property.getSimpleName().asString(),
+                        annotationMemberName(property),
                         EnumSet.of(Modifier.PUBLIC, Modifier.ABSTRACT),
                         () -> model.javaType(property.getType().resolve(), model.jvmSignature(property), false),
                         List::of,
@@ -96,6 +96,16 @@ final class MemberCollector {
                         false,
                         false,
                         property)));
+    }
+
+    /**
+     * The name of the method Kotlin compiles the property to: its own name, unless {@code @get:JvmName} renames it, as
+     * {@code kotlin.Metadata} does with all of its members.
+     */
+    private String annotationMemberName(KSPropertyDeclaration property) {
+        final var getter = property.getGetter();
+        final var jvmName = getter == null ? null : model.resolver().getJvmName(getter);
+        return jvmName == null ? property.getSimpleName().asString() : jvmName;
     }
 
     private void addJavaField(KSPropertyDeclaration field) {
@@ -260,6 +270,9 @@ final class MemberCollector {
         }
         final boolean constructor =
                 CONSTRUCTOR_NAME.equals(function.getSimpleName().asString());
+        if (constructor && isAnnotationType()) {
+            return;
+        }
         final boolean kotlin = !declaredInJava();
         final Supplier<JvmDescriptors.MethodDescriptor> descriptor =
                 memoize(() -> JvmDescriptors.parseMethod(model.jvmSignature(function)));

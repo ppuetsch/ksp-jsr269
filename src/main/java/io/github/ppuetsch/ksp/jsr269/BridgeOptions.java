@@ -23,7 +23,18 @@ final class BridgeOptions {
      */
     static final String ALL_OPEN_ANNOTATIONS = "jsr269.allOpenAnnotations";
 
+    /**
+     * Set to {@code false} to leave out the {@code kotlin.Metadata} annotation the bridge gives Kotlin classes. Its
+     * serialized declarations are empty, which a processor that reads them may not cope with.
+     */
+    static final String KOTLIN_METADATA = "jsr269.kotlinMetadata";
+
     private BridgeOptions() {}
+
+    static boolean kotlinMetadata(Map<String, String> options) {
+        return !"false"
+                .equalsIgnoreCase(options.getOrDefault(KOTLIN_METADATA, "true").trim());
+    }
 
     static Set<String> processorNames(Map<String, String> options) {
         return commaSeparated(options.getOrDefault(PROCESSORS, ""));

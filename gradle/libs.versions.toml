@@ -15,6 +15,7 @@ querydsl = "7.8"
 picocli = "4.7.7"
 auto-factory = "1.1.0"
 eventbus = "3.3.1"
+jooby = "4.6.0"
 javax-inject = "1"
 android-gradle-plugin = "9.5.3"
 lynx = "4.3.0"
@@ -80,6 +81,9 @@ javax-inject = { module = "javax.inject:javax.inject", version.ref = "javax-inje
 eventbus-java = { module = "org.greenrobot:eventbus-java", version.ref = "eventbus" }
 eventbus-annotation-processor = { module = "org.greenrobot:eventbus-annotation-processor", version.ref = "eventbus" }
 eventbus-android = { module = "org.greenrobot:eventbus", version.ref = "eventbus" }
+jooby = { module = "io.jooby:jooby", version.ref = "jooby" }
+jooby-apt = { module = "io.jooby:jooby-apt", version.ref = "jooby" }
+jooby-test = { module = "io.jooby:jooby-test", version.ref = "jooby" }
 lynx = { module = "org.lynxsdk.lynx:lynx", version.ref = "lynx" }
 lynx-processor = { module = "org.lynxsdk.lynx:lynx-processor", version.ref = "lynx" }
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidx-annotation" }

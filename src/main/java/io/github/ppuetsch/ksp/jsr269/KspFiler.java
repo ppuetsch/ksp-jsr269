@@ -76,6 +76,22 @@ final class KspFiler implements Filer {
                 () -> codeGenerator.createNewFile(dependencies, packageName, simpleName, "java"));
     }
 
+    /**
+     * Creates a file a processor wrote past the filer, depending on all sources, because nothing tells which it was
+     * generated from.
+     */
+    void createWrittenFile(String path, byte[] content) throws IOException {
+        registerNewFile(path);
+        final int lastDot = path.lastIndexOf('.');
+        final boolean hasExtension = lastDot > path.lastIndexOf('/');
+        final var pathWithoutExtension = hasExtension ? path.substring(0, lastDot) : path;
+        final var extension = hasExtension ? path.substring(lastDot + 1) : "";
+        final var dependencies = IncrementalCategory.NON_INCREMENTAL.dependencies(Set.of());
+        try (var output = codeGenerator.createNewFileByPath(dependencies, pathWithoutExtension, extension)) {
+            output.write(content);
+        }
+    }
+
     @Override
     public JavaFileObject createClassFile(CharSequence name, Element... originatingElements) throws IOException {
         throw new FilerException("Generating class files is not supported with KSP: " + name);
