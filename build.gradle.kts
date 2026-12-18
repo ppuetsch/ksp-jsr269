@@ -24,12 +24,51 @@ buildscript {
         val gsonFloor =
             libs.versions.floor.gson
                 .get()
+        // The Android Gradle plugin, on the class path in builds with the Android integration tests, brings more; also
+        // its request for an older Kotlin Gradle plugin, so that the catalog's stays the one that is used
+        val floorVersions =
+            mapOf(
+                "com.google.guava:guava" to libs.versions.floor.guava,
+                "org.apache.commons:commons-lang3" to libs.versions.floor.commons.lang3,
+                "org.apache.httpcomponents:httpclient" to libs.versions.floor.httpclient,
+                "org.bitbucket.b_c:jose4j" to libs.versions.floor.jose4j,
+                "org.bouncycastle:bcprov-jdk18on" to libs.versions.floor.bouncycastle,
+                "org.bouncycastle:bcpkix-jdk18on" to libs.versions.floor.bouncycastle,
+                "org.bouncycastle:bcutil-jdk18on" to libs.versions.floor.bouncycastle,
+                "org.jdom:jdom2" to libs.versions.floor.jdom2,
+                "org.jetbrains.kotlin:kotlin-gradle-plugin" to libs.versions.kotlin,
+            ).mapValues { (_, version) -> version.get() }
+
+        fun numericParts(version: String): List<Int> = version.split('.', '-').map { part -> part.toIntOrNull() ?: 0 }
+
+        fun isOlder(
+            version: String,
+            floor: String,
+        ): Boolean {
+            val own = numericParts(version)
+            val other = numericParts(floor)
+            val firstDifference = (0 until maxOf(own.size, other.size)).firstOrNull { own.getOrElse(it) { 0 } != other.getOrElse(it) { 0 } }
+            return firstDifference != null && own.getOrElse(firstDifference) { 0 } < other.getOrElse(firstDifference) { 0 }
+        }
         components {
             withModule("net.gpedro.integrations.slack:slack-webhook") {
                 allVariants {
                     withDependencies {
                         filter { dependency -> dependency.group == "com.google.code.gson" }
                             .forEach { dependency -> dependency.version { require(gsonFloor) } }
+                    }
+                }
+            }
+            all {
+                allVariants {
+                    withDependencies {
+                        forEach { dependency ->
+                            val floor = floorVersions[dependency.module.toString()]
+                            val requested = dependency.versionConstraint.requiredVersion
+                            if (floor != null && requested.isNotEmpty() && isOlder(requested, floor)) {
+                                dependency.version { require(floor) }
+                            }
+                        }
                     }
                 }
             }
@@ -326,6 +365,38 @@ val integrationTestSuites =
         // the index class the processor generates; it refuses to run without one
         "eventbus" to mapOf("eventBusIndex" to "org.example.events.OrderEventIndex"),
     )
+val androidFloorVersions =
+    mapOf(
+        "com.google.code.gson:gson" to libs.versions.floor.gson,
+        "com.google.guava:guava" to libs.versions.floor.guava,
+        "org.apache.commons:commons-lang3" to libs.versions.floor.commons.lang3,
+        "org.apache.httpcomponents:httpclient" to libs.versions.floor.httpclient,
+        "org.bitbucket.b_c:jose4j" to libs.versions.floor.jose4j,
+        "org.bouncycastle:bcprov-jdk18on" to libs.versions.floor.bouncycastle,
+        "org.bouncycastle:bcpkix-jdk18on" to libs.versions.floor.bouncycastle,
+        "org.bouncycastle:bcutil-jdk18on" to libs.versions.floor.bouncycastle,
+        "org.jdom:jdom2" to libs.versions.floor.jdom2,
+    ).mapValues { (_, version) -> version.get() }
+
+// The Android integration tests configure the Android Gradle plugin in their own build files; what all integration
+// tests share is set here.
+listOf("with-ksp", "with-kapt").mapNotNull { variant -> findProject(":integration-tests:android:$variant") }.forEach { androidProject ->
+    project(androidProject.path) {
+        repositories {
+            google()
+            mavenCentral()
+        }
+        dependencyLocking {
+            lockAllConfigurations()
+        }
+        // Lint is not what these projects test
+        tasks.matching { task -> task.name.startsWith("lint") }.configureEach { enabled = false }
+        // Lynx requires Gson 2.8.5 and Guava 27, and the configuration of Android's lint tool, which locking and the
+        // software bill of materials still resolve, older libraries with known vulnerabilities
+        dependencies.components.all<RaiseDependenciesToFloors> { params(androidFloorVersions) }
+    }
+}
+
 val guavaFloor =
     libs.versions.floor.guava
         .get()
@@ -398,6 +469,43 @@ fun configureIntegrationTestProject(
         }
     }
 }
+
+/**
+ * Raises every dependency on one of the given modules that requires less than its floor version. Never lowers one:
+ * the libraries that require newer versions may need them. The buildscript block repeats the comparison, as it cannot
+ * use the classes of this script.
+ */
+abstract class RaiseDependenciesToFloors
+    @Inject
+    constructor(
+        private val floorVersions: Map<String, String>,
+    ) : ComponentMetadataRule {
+        override fun execute(context: ComponentMetadataContext) {
+            context.details.allVariants {
+                withDependencies {
+                    forEach { dependency ->
+                        val floor = floorVersions[dependency.module.toString()]
+                        val requested = dependency.versionConstraint.requiredVersion
+                        if (floor != null && requested.isNotEmpty() && isOlder(requested, floor)) {
+                            dependency.version { require(floor) }
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun isOlder(
+            version: String,
+            floor: String,
+        ): Boolean {
+            val own = numericParts(version)
+            val other = numericParts(floor)
+            val firstDifference = (0 until maxOf(own.size, other.size)).firstOrNull { own.getOrElse(it) { 0 } != other.getOrElse(it) { 0 } }
+            return firstDifference != null && own.getOrElse(firstDifference) { 0 } < other.getOrElse(firstDifference) { 0 }
+        }
+
+        private fun numericParts(version: String): List<Int> = version.split('.', '-').map { part -> part.toIntOrNull() ?: 0 }
+    }
 
 abstract class RaiseDependencyToFloor
     @Inject
