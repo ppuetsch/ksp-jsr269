@@ -321,7 +321,14 @@ val integrationTestSuites =
         "immutables" to mapOf(),
         "spring-boot" to mapOf(),
         "querydsl" to mapOf(),
+        "picocli" to mapOf(),
+        "auto-factory" to mapOf(),
+        // the index class the processor generates; it refuses to run without one
+        "eventbus" to mapOf("eventBusIndex" to "org.example.events.OrderEventIndex"),
     )
+val guavaFloor =
+    libs.versions.floor.guava
+        .get()
 val allOpenAnnotations = listOf("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
 
 integrationTestSuites.forEach { (suite, processorOptions) ->
@@ -354,6 +361,11 @@ fun configureIntegrationTestProject(
         apply(plugin = "org.jetbrains.kotlin.plugin.allopen")
         dependencyLocking {
             lockAllConfigurations()
+        }
+        // AutoFactory 1.1.0 requires Guava 32.1.3, which has a known vulnerability; raised before resolution, so that
+        // not even its metadata is downloaded and verified
+        dependencies.components.withModule<RaiseDependencyToFloor>("com.google.auto.factory:auto-factory") {
+            params("com.google.guava:guava", guavaFloor)
         }
 
         extensions.configure<AllOpenExtension> {
