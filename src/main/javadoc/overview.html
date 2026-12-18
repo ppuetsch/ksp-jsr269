@@ -101,7 +101,9 @@ container.</li>
 <a href="https://docs.hibernate.org/orm/current/introduction/html_single/#generator">Hibernate Processor</a>,
 <a href="https://mapstruct.org/">MapStruct</a>, <a href="https://immutables.github.io/">Immutables</a>, the
 <a href="https://docs.spring.io/spring-boot/specification/configuration-metadata/annotation-processor.html">Spring Boot
-configuration processor</a> and <a href="https://github.com/OpenFeign/querydsl">QueryDSL</a>, the build
+configuration processor</a>, <a href="https://github.com/OpenFeign/querydsl">QueryDSL</a>,
+<a href="https://picocli.info/">picocli</a>, <a href="https://github.com/google/auto/tree/main/factory">AutoFactory</a>
+and <a href="https://github.com/greenrobot/EventBus">EventBus</a>, the build
 compiles the same Kotlin sources once with this bridge under KSP and once with kapt, and fails unless both generate
 byte-identical Java sources and resources. Runtime tests then use the generated code, for both variants. Unit tests run KSP
 in-process and check the Java view of Kotlin declarations against {@code javap} output of the Kotlin compiler, as

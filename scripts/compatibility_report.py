@@ -85,6 +85,9 @@ PROCESSORS = [
     Processor("MapStruct", "mapstruct"),
     Processor("Spring Boot", "spring-boot"),
     Processor("QueryDSL", "querydsl"),
+    Processor("picocli", "picocli"),
+    Processor("AutoFactory", "auto-factory"),
+    Processor("EventBus", "eventbus"),
 ]
 
 

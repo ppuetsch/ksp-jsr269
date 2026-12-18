@@ -18,6 +18,9 @@
 [![works with MapStruct](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fmapstruct.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with Spring Boot](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fspring-boot.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with QueryDSL](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fquerydsl.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with picocli](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fpicocli.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with AutoFactory](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fauto-factory.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with EventBus](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Feventbus.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 
 Runs Java annotation processors (JSR 269) on Kotlin sources through [KSP](https://kotlinlang.org/docs/ksp-overview.html),
 without kapt.
@@ -132,7 +135,7 @@ Please report processors that fail or behave differently than under kapt as an i
 
 ## How it is tested
 
-- For each of five annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
+- For each of eight annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
   Kotlin sources (`integration-tests/<processor>/fixtures`), once through ksp-jsr269 and once through kapt.
   `compareWithKapt` fails unless both generate byte-identical Java sources and resources. Both variants then run the
   same tests against the generated code:
@@ -147,14 +150,23 @@ Please report processors that fail or behave differently than under kapt as an i
     descriptions, nested groups, collections, enums and a deprecated property
   - [QueryDSL](https://github.com/OpenFeign/querydsl) (the maintained OpenFeign fork): query types for JPA entities with
     an embeddable, a mapped superclass, associations and an element collection, used to build predicates
+  - [picocli](https://picocli.info/) (`picocli-codegen`): GraalVM native-image configuration for commands with
+    options, parameters, an enum, a negatable option, a subcommand and the standard help mixin, and a run of the command
+  - [AutoFactory](https://github.com/google/auto/tree/main/factory): factories with provided dependencies, a custom
+    name, an implemented interface and one method per constructor
+  - [EventBus](https://github.com/greenrobot/EventBus): the subscriber index for subscribers with thread mode,
+    priority and sticky options and a subscriber subclass, delivering events through it. EventBus writes the index in
+    the order of a `HashMap` keyed by elements, which javac hashes by identity, so for this one file only the lines,
+    not their order, have to match
 - The Gradle plugin's tests apply it with the Kotlin, KSP and allopen plugins, and a functional test builds a Kotlin
   project with MapStruct that declares nothing but the processor.
 - The unit tests run KSP in-process: the Java view of Kotlin declarations is checked against `javap` output of the
   Kotlin compiler, and a test processor checks round semantics, the element API, type relations and, with KSP's
   incremental mode, which sources are processed again after a change for each incremental category.
 - Every week, the [compatibility workflow](.github/workflows/compatibility.yml) repeats the comparison with kapt for
-  every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct, Spring Boot and QueryDSL release of
-  the last 18 months (about 3,300 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
+  every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct, Spring Boot, QueryDSL, picocli,
+  AutoFactory and EventBus release of the last 18 months, and at least the newest release of each (about 4,000
+  builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
   "works with" badges above. Locally, one combination builds with, for example,
   `./gradlew --dependency-verification=off --write-locks -Pcompatibility.kotlin=2.2.10 -Pcompatibility.hibernate=7.1.0.Final :integration-tests:hibernate:with-ksp:compareWithKapt`
   (each `-Pcompatibility.<name>` replaces that version of `gradle/libs.versions.toml`; `ksp-gradle-plugin` is the KSP
