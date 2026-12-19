@@ -95,7 +95,7 @@ plugins {
 }
 
 group = "io.github.ppuetsch"
-version = "0.4.0"
+version = "0.5.0"
 
 // Users need at least this Java version: KSP2 itself requires 17. The build runs on a newer JDK.
 val minimumJavaVersion = 17
