@@ -110,6 +110,7 @@ PROCESSORS = [
     Processor("AutoFactory", "auto-factory"),
     Processor("EventBus", "eventbus"),
     Processor("jooby", "jooby"),
+    Processor("Toothpick", "toothpick"),
 ]
 
 

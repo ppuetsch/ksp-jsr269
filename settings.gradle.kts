@@ -31,6 +31,7 @@ listOf(
     "auto-factory",
     "eventbus",
     "jooby",
+    "toothpick",
 ).forEach { processor ->
     include(":integration-tests:$processor:with-ksp")
     include(":integration-tests:$processor:with-kapt")

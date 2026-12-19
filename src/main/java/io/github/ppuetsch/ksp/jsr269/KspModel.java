@@ -579,10 +579,13 @@ final class KspModel {
 
     /**
      * A class compiled from Kotlin also carries {@code kotlin.Metadata}, first, as in kapt's stubs; see
-     * {@link KotlinMetadataAnnotation}.
+     * {@link KotlinMetadataAnnotation}. A Java annotation type shows its meta-annotations as written in Java; see
+     * {@link JavaMetaAnnotations}.
      */
     List<AnnotationMirror> classAnnotationMirrors(KSClassDeclaration declaration) {
-        final var annotations = annotationMirrors(declaration);
+        final var annotations = isJavaAnnotationType(declaration)
+                ? JavaMetaAnnotations.asInJava(this, annotationMirrors(declaration))
+                : annotationMirrors(declaration);
         final boolean compiledFromKotlin =
                 declaration.getOrigin() == Origin.KOTLIN || declaration.getOrigin() == Origin.KOTLIN_LIB;
         final var metadata = kotlinMetadata && compiledFromKotlin ? KotlinMetadataAnnotation.ofClass(this) : null;
@@ -593,6 +596,12 @@ final class KspModel {
         withMetadata.add(metadata);
         withMetadata.addAll(annotations);
         return List.copyOf(withMetadata);
+    }
+
+    private static boolean isJavaAnnotationType(KSClassDeclaration declaration) {
+        final boolean declaredInJava =
+                declaration.getOrigin() == Origin.JAVA || declaration.getOrigin() == Origin.JAVA_LIB;
+        return declaredInJava && declaration.getClassKind() == ClassKind.ANNOTATION_CLASS;
     }
 
     List<AnnotationMirror> annotationMirrors(List<KSAnnotation> annotations) {
