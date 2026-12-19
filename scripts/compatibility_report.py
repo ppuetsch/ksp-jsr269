@@ -111,6 +111,9 @@ PROCESSORS = [
     Processor("EventBus", "eventbus"),
     Processor("jooby", "jooby"),
     Processor("Toothpick", "toothpick"),
+    Processor("dsl-json", "dsl-json"),
+    Processor("Tikxml", "tikxml"),
+    Processor("Quarkus extensions", "quarkus-extension"),
 ]
 
 

@@ -23,6 +23,9 @@
 [![works with EventBus](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Feventbus.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with jooby](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fjooby.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with Toothpick](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Ftoothpick.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with dsl-json](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fdsl-json.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with Tikxml](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Ftikxml.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with Quarkus extensions](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fquarkus-extension.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 
 Runs Java annotation processors (JSR 269) on Kotlin sources through [KSP](https://kotlinlang.org/docs/ksp-overview.html),
 without kapt.
@@ -92,6 +95,9 @@ Gradle plugin applied, the line in the middle is all a build needs. The example 
 | [EventBus](https://github.com/greenrobot/EventBus) subscriber index | `ksp("org.greenrobot:eventbus-annotation-processor:3.3.1")` and `ksp { arg("eventBusIndex", "com.example.MyEventBusIndex") }` | [eventbus](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/eventbus) |
 | [jooby](https://jooby.io/) MVC routes, generated as Kotlin (from ksp-jsr269 0.4.0) | `ksp("io.jooby:jooby-apt:4.6.0")` | [jooby](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/jooby) |
 | [Toothpick](https://github.com/stephanenicolas/toothpick) factories and member injectors (from ksp-jsr269 0.5.0) | `ksp("com.github.stephanenicolas.toothpick:toothpick-compiler:3.1.0")` | [toothpick](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/toothpick) |
+| [dsl-json](https://github.com/ngs-doo/dsl-json) converters | `ksp("com.dslplatform:dsl-json:2.1.0")` | [dsl-json](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/dsl-json) |
+| [Tikxml](https://github.com/Tickaroo/tikxml) type adapters | `ksp("com.tickaroo.tikxml:processor:0.8.13")` (0.8.15 cannot be resolved from Maven Central) | [tikxml](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/tikxml) |
+| [Quarkus extension processor](https://quarkus.io/guides/writing-extensions) (build steps and configuration roots of an extension written in Kotlin) | `ksp("io.quarkus:quarkus-extension-processor:4.0.2")` | [quarkus-extension](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/quarkus-extension) |
 | [Lynx](https://lynxjs.org/) custom elements (Android) | `ksp("org.lynxsdk.lynx:lynx-processor:4.3.0")` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
 | [ARouter](https://github.com/alibaba/ARouter) routes, services, interceptors and `@Autowired` fields (Android; from ksp-jsr269 0.5.0) | `ksp("com.alibaba:arouter-compiler:1.5.2")` and `ksp { arg("AROUTER_MODULE_NAME", project.name) }` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
 
@@ -172,7 +178,7 @@ Please report processors that fail or behave differently than under kapt as an i
 
 ## How it is tested
 
-- For each of ten annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
+- For each of thirteen annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
   Kotlin sources (`integration-tests/<processor>/fixtures`), once through ksp-jsr269 and once through kapt.
   `compareWithKapt` fails unless both generate byte-identical Java and Kotlin sources and resources. Both variants then run the
   same tests against the generated code:
@@ -199,6 +205,14 @@ Please report processors that fail or behave differently than under kapt as an i
     for a Kotlin controller, with path, optional query and posted parameters, tested through jooby's `MockRouter`
   - [Toothpick](https://github.com/stephanenicolas/toothpick): factories for `@Inject` constructors, among them a
     `@Singleton`, and the member injector for a `lateinit` field and a method, injecting through a scope
+  - [dsl-json](https://github.com/ngs-doo/dsl-json): converters for a data class created through its constructor, with
+    a renamed attribute, a nested class, a list and an enum, and for a class filled through its setters, used without
+    dsl-json's reflection fallback
+  - [Tikxml](https://github.com/Tickaroo/tikxml): type adapters for classes filled through setters, with attributes,
+    property elements and a list of child elements, and for a data class created through its annotated constructor
+  - [Quarkus extension processor](https://quarkus.io/guides/writing-extensions): the lists of build steps and
+    configuration roots in the deployment module of an extension written in Kotlin. Quarkus generates the
+    configuration documentation only in Maven builds, under kapt as under KSP
 - `integration-tests/android` does the same in an Android library built with the Android Gradle plugin 9 and its
   built-in Kotlin, where kapt needs the `com.android.legacy-kapt` plugin: [Lynx](https://lynxjs.org/) generates the
   property setter, method invoker and behavior registry of a custom element written in Kotlin, EventBus the
@@ -214,8 +228,8 @@ Please report processors that fail or behave differently than under kapt as an i
   incremental mode, which sources are processed again after a change for each incremental category.
 - Every week, the [compatibility workflow](.github/workflows/compatibility.yml) repeats the comparison with kapt for
   every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct, Spring Boot, QueryDSL, picocli,
-  AutoFactory, EventBus, jooby and Toothpick release of the last 18 months, and at least the newest release of each
-  (about 5,100 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
+  AutoFactory, EventBus, jooby, Toothpick and dsl-json release of the last 18 months, and at least the newest release of
+  each, along with the newest Quarkus release of each line and Tikxml 0.8.13 (about 6,100 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
   "works with" badges above. Locally, one combination builds with, for example,
   `./gradlew --dependency-verification=off --write-locks -Pcompatibility.kotlin=2.2.10 -Pcompatibility.hibernate=7.1.0.Final :integration-tests:hibernate:with-ksp:compareWithKapt`
   (each `-Pcompatibility.<name>` replaces that version of `gradle/libs.versions.toml`; `ksp-gradle-plugin` is the KSP

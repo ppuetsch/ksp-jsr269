@@ -32,6 +32,9 @@ listOf(
     "eventbus",
     "jooby",
     "toothpick",
+    "dsl-json",
+    "tikxml",
+    "quarkus-extension",
 ).forEach { processor ->
     include(":integration-tests:$processor:with-ksp")
     include(":integration-tests:$processor:with-kapt")
