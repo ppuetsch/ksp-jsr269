@@ -42,6 +42,7 @@ SUITES = [
     "auto-factory",
     "eventbus",
     "jooby",
+    "toothpick",
 ]
 KSP_AXIS = "KSP"
 RELEASE_LINE_PATTERN = re.compile(r"^\d+\.\d+")
@@ -102,6 +103,12 @@ PROCESSOR_AXES = [
     ProcessorAxis("AutoFactory", "auto-factory", "com.google.auto.factory:auto-factory", job_per_release_line=False),
     ProcessorAxis("EventBus", "eventbus", "org.greenrobot:eventbus-annotation-processor", job_per_release_line=False),
     ProcessorAxis("jooby", "jooby", "io.jooby:jooby-apt", job_per_release_line=False),
+    ProcessorAxis(
+        "Toothpick",
+        "toothpick",
+        "com.github.stephanenicolas.toothpick:toothpick-compiler",
+        job_per_release_line=False,
+    ),
 ]
 
 

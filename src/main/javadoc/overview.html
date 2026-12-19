@@ -81,6 +81,9 @@ claimed, sources generated in one round are processed in the next, and the final
 <li>classes compiled from Kotlin carry {@code kotlin.Metadata}, as in kapt's stubs, with the kind and the
 metadata version but empty serialized declarations, so that processors which tell Kotlin from Java by it generate
 Kotlin;</li>
+<li>Java annotation types from libraries carry {@code @Retention}, {@code @Target} and {@code @Documented} as
+written in Java, not in the Kotlin form KSP gives them; Kotlin's view does not keep {@code ElementType.MODULE} nor
+the order of the targets;</li>
 <li>the option {@code kapt.kotlin.generated} names a directory whose Kotlin sources, written there by a processor,
 are compiled and processed in the next round, as with kapt.</li>
 </ul>
@@ -112,7 +115,8 @@ container.</li>
 <a href="https://docs.spring.io/spring-boot/specification/configuration-metadata/annotation-processor.html">Spring Boot
 configuration processor</a>, <a href="https://github.com/OpenFeign/querydsl">QueryDSL</a>,
 <a href="https://picocli.info/">picocli</a>, <a href="https://github.com/google/auto/tree/main/factory">AutoFactory</a>,
-<a href="https://github.com/greenrobot/EventBus">EventBus</a> and <a href="https://jooby.io/">jooby</a>, and for <a href="https://lynxjs.org/">Lynx</a>,
+<a href="https://github.com/greenrobot/EventBus">EventBus</a>, <a href="https://jooby.io/">jooby</a> and
+<a href="https://github.com/stephanenicolas/toothpick">Toothpick</a>, and for <a href="https://lynxjs.org/">Lynx</a>,
 EventBus and <a href="https://github.com/alibaba/ARouter">ARouter</a> in an Android library, the build
 compiles the same Kotlin sources once with this bridge under KSP and once with kapt, and fails unless both generate
 byte-identical Java and Kotlin sources and resources. Runtime tests then use the generated code, for both variants. Unit tests run KSP

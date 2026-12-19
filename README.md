@@ -22,6 +22,7 @@
 [![works with AutoFactory](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fauto-factory.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with EventBus](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Feventbus.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 [![works with jooby](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Fjooby.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
+[![works with Toothpick](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fppuetsch%2Fksp-jsr269%2Fcompatibility-report%2Ftoothpick.json)](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md)
 
 Runs Java annotation processors (JSR 269) on Kotlin sources through [KSP](https://kotlinlang.org/docs/ksp-overview.html),
 without kapt.
@@ -90,6 +91,7 @@ Gradle plugin applied, the line in the middle is all a build needs. The example 
 | [AutoFactory](https://github.com/google/auto/tree/main/factory) | `ksp("com.google.auto.factory:auto-factory:1.1.0")` | [auto-factory](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/auto-factory) |
 | [EventBus](https://github.com/greenrobot/EventBus) subscriber index | `ksp("org.greenrobot:eventbus-annotation-processor:3.3.1")` and `ksp { arg("eventBusIndex", "com.example.MyEventBusIndex") }` | [eventbus](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/eventbus) |
 | [jooby](https://jooby.io/) MVC routes, generated as Kotlin (from ksp-jsr269 0.4.0) | `ksp("io.jooby:jooby-apt:4.6.0")` | [jooby](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/jooby) |
+| [Toothpick](https://github.com/stephanenicolas/toothpick) factories and member injectors (from ksp-jsr269 0.5.0) | `ksp("com.github.stephanenicolas.toothpick:toothpick-compiler:3.1.0")` | [toothpick](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/toothpick) |
 | [Lynx](https://lynxjs.org/) custom elements (Android) | `ksp("org.lynxsdk.lynx:lynx-processor:4.3.0")` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
 | [ARouter](https://github.com/alibaba/ARouter) routes, services, interceptors and `@Autowired` fields (Android; from ksp-jsr269 0.5.0) | `ksp("com.alibaba:arouter-compiler:1.5.2")` and `ksp { arg("AROUTER_MODULE_NAME", project.name) }` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
 
@@ -142,6 +144,9 @@ full rebuild then.
 - Annotations sit where Kotlin puts them (field, getter, setter parameter, ...), including Kotlin's `@NotNull`/`@Nullable`.
 - Repeated annotations appear inside their container: `@Mapping(...) @Mapping(...)` is `@Mappings({...})`, as in `javac`.
 - `getAnnotation(Class)` works, with `MirroredTypeException` for `Class` members as in `javac`.
+- Java annotation types from libraries carry `@Retention`, `@Target` and `@Documented` as in Java, not in the Kotlin
+  form KSP gives them (`@kotlin.annotation.Retention`), so a check such as Toothpick's for a runtime-retained scope
+  annotation passes. Kotlin's view does not keep `ElementType.MODULE` nor the order of the targets.
 - KDoc is the doc comment, `@Throws` declares checked exceptions, `fun interface`s are functional interfaces.
 - Diagnostics are reported at the Kotlin declaration they refer to.
 - Classes compiled from Kotlin carry `kotlin.Metadata`, as in kapt's stubs, so processors such as jooby's that tell
@@ -167,7 +172,7 @@ Please report processors that fail or behave differently than under kapt as an i
 
 ## How it is tested
 
-- For each of nine annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
+- For each of ten annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
   Kotlin sources (`integration-tests/<processor>/fixtures`), once through ksp-jsr269 and once through kapt.
   `compareWithKapt` fails unless both generate byte-identical Java and Kotlin sources and resources. Both variants then run the
   same tests against the generated code:
@@ -192,6 +197,8 @@ Please report processors that fail or behave differently than under kapt as an i
     not their order, have to match
   - [jooby](https://jooby.io/) (`jooby-apt`): the route class of an MVC controller, which jooby generates as Kotlin
     for a Kotlin controller, with path, optional query and posted parameters, tested through jooby's `MockRouter`
+  - [Toothpick](https://github.com/stephanenicolas/toothpick): factories for `@Inject` constructors, among them a
+    `@Singleton`, and the member injector for a `lateinit` field and a method, injecting through a scope
 - `integration-tests/android` does the same in an Android library built with the Android Gradle plugin 9 and its
   built-in Kotlin, where kapt needs the `com.android.legacy-kapt` plugin: [Lynx](https://lynxjs.org/) generates the
   property setter, method invoker and behavior registry of a custom element written in Kotlin, EventBus the
@@ -207,8 +214,8 @@ Please report processors that fail or behave differently than under kapt as an i
   incremental mode, which sources are processed again after a change for each incremental category.
 - Every week, the [compatibility workflow](.github/workflows/compatibility.yml) repeats the comparison with kapt for
   every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct, Spring Boot, QueryDSL, picocli,
-  AutoFactory, EventBus and jooby release of the last 18 months, and at least the newest release of each (about 4,800
-  builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
+  AutoFactory, EventBus, jooby and Toothpick release of the last 18 months, and at least the newest release of each
+  (about 5,100 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
   "works with" badges above. Locally, one combination builds with, for example,
   `./gradlew --dependency-verification=off --write-locks -Pcompatibility.kotlin=2.2.10 -Pcompatibility.hibernate=7.1.0.Final :integration-tests:hibernate:with-ksp:compareWithKapt`
   (each `-Pcompatibility.<name>` replaces that version of `gradle/libs.versions.toml`; `ksp-gradle-plugin` is the KSP

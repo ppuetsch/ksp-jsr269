@@ -367,6 +367,7 @@ val integrationTestSuites =
         // the index class the processor generates; it refuses to run without one
         "eventbus" to mapOf("eventBusIndex" to "org.example.events.OrderEventIndex"),
         "jooby" to mapOf(),
+        "toothpick" to mapOf(),
     )
 val androidFloorVersions =
     mapOf(

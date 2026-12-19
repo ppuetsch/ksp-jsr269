@@ -16,6 +16,7 @@ picocli = "4.7.7"
 auto-factory = "1.1.0"
 eventbus = "3.3.1"
 jooby = "4.6.0"
+toothpick = "3.1.0"
 javax-inject = "1"
 android-gradle-plugin = "9.5.3"
 lynx = "4.3.0"
@@ -86,6 +87,8 @@ eventbus-android = { module = "org.greenrobot:eventbus", version.ref = "eventbus
 jooby = { module = "io.jooby:jooby", version.ref = "jooby" }
 jooby-apt = { module = "io.jooby:jooby-apt", version.ref = "jooby" }
 jooby-test = { module = "io.jooby:jooby-test", version.ref = "jooby" }
+toothpick-compiler = { module = "com.github.stephanenicolas.toothpick:toothpick-compiler", version.ref = "toothpick" }
+toothpick-runtime = { module = "com.github.stephanenicolas.toothpick:toothpick-runtime", version.ref = "toothpick" }
 lynx = { module = "org.lynxsdk.lynx:lynx", version.ref = "lynx" }
 lynx-processor = { module = "org.lynxsdk.lynx:lynx-processor", version.ref = "lynx" }
 arouter-api = { module = "com.alibaba:arouter-api", version.ref = "arouter" }
