@@ -48,6 +48,8 @@ SUITES = [
     "quarkus-extension",
 ]
 KSP_AXIS = "KSP"
+GITHUB_MATRIX_LIMIT = 256
+RUNS_PER_MATRIX_ENTRY = 42
 RELEASE_LINE_PATTERN = re.compile(r"^\d+\.\d+")
 
 type Axis = str
@@ -69,6 +71,25 @@ class Job:
     kotlin: Version
     axis: Axis
     runs: list[Run]
+
+
+@dataclass
+class MatrixEntry:
+    """One GitHub Actions job: it builds the plan jobs of one Kotlin release one after another, because GitHub refuses
+    a matrix of more than 256 jobs, and runs no job at all then."""
+
+    kotlin: Version
+    jobs: list[Job]
+
+    def runs(self) -> int:
+        return sum(len(job.runs) for job in self.jobs)
+
+    def hat_platz_fuer(self, job: Job) -> bool:
+        return self.runs() + len(job.runs) <= RUNS_PER_MATRIX_ENTRY
+
+    def as_matrix_include(self) -> dict[str, object]:
+        axes = [job.axis for job in self.jobs]
+        return {"kotlin": self.kotlin, "title": ", ".join(axes), "axes": axes}
 
 
 @dataclass(frozen=True)
@@ -159,7 +180,10 @@ def main() -> None:
     window_start = date.today() - RELEASE_WINDOW
     jobs = plan_jobs(window_start)
     write_plan(jobs, arguments.plan)
-    print(json.dumps({"include": [{"kotlin": job.kotlin, "axis": job.axis} for job in jobs]}))
+    entries = matrix_entries(jobs)
+    if len(entries) > GITHUB_MATRIX_LIMIT:
+        sys.exit(f"{len(entries)} matrix jobs, GitHub runs at most {GITHUB_MATRIX_LIMIT}: raise RUNS_PER_MATRIX_ENTRY")
+    print(json.dumps({"include": [entry.as_matrix_include() for entry in entries]}))
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -182,6 +206,28 @@ def plan_jobs(window_start: date) -> list[Job]:
         for axis, versions in processor_versions.items():
             jobs.extend(processor_jobs(kotlin, usable_ksp, axis, versions))
     return jobs
+
+
+def matrix_entries(jobs: list[Job]) -> list[MatrixEntry]:
+    """Packs the jobs of each Kotlin release, largest first, into the first entry with room left."""
+    entries: list[MatrixEntry] = []
+    for kotlin, jobs_of_kotlin in by_kotlin(jobs).items():
+        entries_of_kotlin: list[MatrixEntry] = []
+        for job in sorted(jobs_of_kotlin, key=lambda job: len(job.runs), reverse=True):
+            entry = next((entry for entry in entries_of_kotlin if entry.hat_platz_fuer(job)), None)
+            if entry is None:
+                entries_of_kotlin.append(MatrixEntry(kotlin, [job]))
+            else:
+                entry.jobs.append(job)
+        entries.extend(entries_of_kotlin)
+    return entries
+
+
+def by_kotlin(jobs: list[Job]) -> dict[Version, list[Job]]:
+    grouped: dict[Version, list[Job]] = {}
+    for job in jobs:
+        grouped.setdefault(job.kotlin, []).append(job)
+    return grouped
 
 
 def ksp_job(kotlin: Version, usable_ksp: list[KspRelease], suite: str) -> Job:

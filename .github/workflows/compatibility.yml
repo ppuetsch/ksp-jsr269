@@ -36,7 +36,7 @@ jobs:
           path: compatibility/plan.json
 
   build:
-    name: Kotlin ${{ matrix.kotlin }}, ${{ matrix.axis }}
+    name: Kotlin ${{ matrix.kotlin }}, ${{ matrix.title }}
     needs: plan
     runs-on: ubuntu-latest
     # compatibility_run.py stops building after 150 minutes, so that a throttled job still reports its results
@@ -62,10 +62,11 @@ jobs:
       - name: Compare KSP with kapt for every planned version
         env:
           KOTLIN: ${{ matrix.kotlin }}
-          AXIS: ${{ matrix.axis }}
+          AXES: ${{ toJSON(matrix.axes) }}
+          JOB_INDEX: ${{ strategy.job-index }}
         run: >-
-          python3 scripts/compatibility_run.py --plan compatibility/plan.json --kotlin "$KOTLIN" --axis "$AXIS"
-          --output "compatibility/results/results-$KOTLIN-${AXIS// /-}.json"
+          python3 scripts/compatibility_run.py --plan compatibility/plan.json --kotlin "$KOTLIN" --axes "$AXES"
+          --output "compatibility/results/results-$KOTLIN-$JOB_INDEX.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
