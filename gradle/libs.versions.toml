@@ -17,6 +17,10 @@ auto-factory = "1.1.0"
 eventbus = "3.3.1"
 jooby = "4.6.0"
 toothpick = "3.1.0"
+dsl-json = "2.1.0"
+# 0.8.15 depends on annotations that never reached Maven Central
+tikxml = "0.8.13"
+quarkus-extension = "4.0.2"
 javax-inject = "1"
 android-gradle-plugin = "9.5.3"
 lynx = "4.3.0"
@@ -53,6 +57,7 @@ floor-jose4j = "0.9.6"
 floor-bouncycastle = "1.85"
 floor-jdom2 = "2.0.6.1"
 floor-fastjson = "1.2.84"
+floor-okio = "1.17.6"
 
 [libraries]
 ksp-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
@@ -89,6 +94,12 @@ jooby-apt = { module = "io.jooby:jooby-apt", version.ref = "jooby" }
 jooby-test = { module = "io.jooby:jooby-test", version.ref = "jooby" }
 toothpick-compiler = { module = "com.github.stephanenicolas.toothpick:toothpick-compiler", version.ref = "toothpick" }
 toothpick-runtime = { module = "com.github.stephanenicolas.toothpick:toothpick-runtime", version.ref = "toothpick" }
+dsl-json = { module = "com.dslplatform:dsl-json", version.ref = "dsl-json" }
+tikxml-processor = { module = "com.tickaroo.tikxml:processor", version.ref = "tikxml" }
+tikxml-core = { module = "com.tickaroo.tikxml:core", version.ref = "tikxml" }
+tikxml-annotation = { module = "com.tickaroo.tikxml:annotation", version.ref = "tikxml" }
+quarkus-extension-processor = { module = "io.quarkus:quarkus-extension-processor", version.ref = "quarkus-extension" }
+quarkus-core-deployment = { module = "io.quarkus:quarkus-core-deployment", version.ref = "quarkus-extension" }
 lynx = { module = "org.lynxsdk.lynx:lynx", version.ref = "lynx" }
 lynx-processor = { module = "org.lynxsdk.lynx:lynx-processor", version.ref = "lynx" }
 arouter-api = { module = "com.alibaba:arouter-api", version.ref = "arouter" }

@@ -19,7 +19,7 @@ import io
 import json
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -43,6 +43,9 @@ SUITES = [
     "eventbus",
     "jooby",
     "toothpick",
+    "dsl-json",
+    "tikxml",
+    "quarkus-extension",
 ]
 KSP_AXIS = "KSP"
 RELEASE_LINE_PATTERN = re.compile(r"^\d+\.\d+")
@@ -71,16 +74,25 @@ class Job:
 @dataclass(frozen=True)
 class ProcessorAxis:
     """oldest_line excludes release lines the suite cannot build, such as QueryDSL 5, whose JPA processor still reads
-    javax.persistence."""
+    javax.persistence. unresolvable excludes releases whose dependencies Maven Central lacks, such as Tikxml 0.8.15,
+    published when its annotations were on JCenter only. newest_of_each_line keeps one release per line for processors
+    released every few weeks, such as Quarkus, which would otherwise make up half of all runs."""
 
     name: Axis
     suite: str
     coordinate: Coordinate
     job_per_release_line: bool
     oldest_line: Version = "0"
+    unresolvable: frozenset[Version] = frozenset()
+    newest_of_each_line: bool = False
 
     def unterstuetzt(self, version: Version) -> bool:
-        return version_key(version) >= version_key(self.oldest_line)
+        return version not in self.unresolvable and version_key(version) >= version_key(self.oldest_line)
+
+    def zu_testen(self, versions: list[Version]) -> list[Version]:
+        if not self.newest_of_each_line:
+            return versions
+        return [line_versions[-1] for line_versions in by_release_line(versions).values()]
 
 
 PROCESSOR_AXES = [
@@ -108,6 +120,21 @@ PROCESSOR_AXES = [
         "toothpick",
         "com.github.stephanenicolas.toothpick:toothpick-compiler",
         job_per_release_line=False,
+    ),
+    ProcessorAxis("dsl-json", "dsl-json", "com.dslplatform:dsl-json", job_per_release_line=False),
+    ProcessorAxis(
+        "Tikxml",
+        "tikxml",
+        "com.tickaroo.tikxml:processor",
+        job_per_release_line=False,
+        unresolvable=frozenset({"0.8.15"}),
+    ),
+    ProcessorAxis(
+        "Quarkus extensions",
+        "quarkus-extension",
+        "io.quarkus:quarkus-extension-processor",
+        job_per_release_line=False,
+        newest_of_each_line=True,
     ),
 ]
 
@@ -145,7 +172,7 @@ def plan_jobs(window_start: date) -> list[Job]:
     kotlin_versions = kotlin_releases()
     ksp_releases = [KspRelease(version) for version in releases_since(KSP_COORDINATE, window_start)]
     processor_versions = {
-        axis: [version for version in processor_releases(axis.coordinate, window_start) if axis.unterstuetzt(version)]
+        axis: axis.zu_testen(processor_releases(axis.coordinate, window_start, axis.unterstuetzt))
         for axis in PROCESSOR_AXES
     }
     jobs: list[Job] = []
@@ -199,8 +226,10 @@ def releases_since(coordinate: Coordinate, window_start: date) -> list[Version]:
     return [version for version, released in release_dates(coordinate, recent).items() if released >= window_start]
 
 
-def processor_releases(coordinate: Coordinate, window_start: date) -> list[Version]:
-    published = sorted(published_versions(coordinate), key=version_key)
+def processor_releases(
+    coordinate: Coordinate, window_start: date, unterstuetzt: Callable[[Version], bool]
+) -> list[Version]:
+    published = sorted(filter(unterstuetzt, published_versions(coordinate)), key=version_key)
     finals = [version for version in published if not is_pre_release(version)]
     newest_final = finals[-1]
     upcoming = [version for version in published if is_pre_release(version) and is_newer(version, newest_final)]

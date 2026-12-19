@@ -368,6 +368,9 @@ val integrationTestSuites =
         "eventbus" to mapOf("eventBusIndex" to "org.example.events.OrderEventIndex"),
         "jooby" to mapOf(),
         "toothpick" to mapOf(),
+        "dsl-json" to mapOf(),
+        "tikxml" to mapOf(),
+        "quarkus-extension" to mapOf(),
     )
 val androidFloorVersions =
     mapOf(
@@ -406,6 +409,16 @@ listOf("with-ksp", "with-kapt").mapNotNull { variant -> findProject(":integratio
 val guavaFloor =
     libs.versions.floor.guava
         .get()
+val tikxmlFloorVersions =
+    mapOf(
+        "com.google.guava:guava" to guavaFloor,
+        "com.squareup.okio:okio" to
+            libs.versions.floor.okio
+                .get(),
+        // the Kotlin the build compiles with, which runs a processor compiled with Kotlin 1.1 as well
+        "org.jetbrains.kotlin:kotlin-stdlib" to libs.versions.kotlin.get(),
+        "org.jetbrains.kotlin:kotlin-reflect" to libs.versions.kotlin.get(),
+    )
 val allOpenAnnotations = listOf("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
 
 integrationTestSuites.forEach { (suite, processorOptions) ->
@@ -445,6 +458,12 @@ fun configureIntegrationTestProject(
         listOf("com.google.auto.factory:auto-factory", "com.puppycrawl.tools:checkstyle").forEach { module ->
             dependencies.components.withModule<RaiseDependencyToFloor>(module) {
                 params("com.google.guava:guava", guavaFloor)
+            }
+        }
+        // Tikxml requires Guava 20.0-rc1, Kotlin 1.1 and Okio 1.11, all with known vulnerabilities
+        listOf("processor", "processor-common", "core").forEach { module ->
+            dependencies.components.withModule<RaiseDependenciesToFloors>("com.tickaroo.tikxml:$module") {
+                params(tikxmlFloorVersions)
             }
         }
 
