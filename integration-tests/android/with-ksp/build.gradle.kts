@@ -25,10 +25,14 @@ dependencies {
     ksp(project(":"))
     ksp(libs.lynx.processor)
     ksp(libs.eventbus.annotation.processor)
+    ksp(libs.arouter.compiler)
     compileOnly(libs.lynx)
     // for @Keep in the code Lynx generates
     compileOnly(libs.androidx.annotation)
     implementation(libs.eventbus.android)
+    // ARouter's processor looks up the support library's Fragment, which its runtime brings along
+    compileOnly(libs.arouter.api)
+    testImplementation(libs.arouter.api) { exclude(group = "com.android.support") }
     testImplementation(libs.lynx)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
@@ -37,6 +41,7 @@ dependencies {
 
 ksp {
     arg("eventBusIndex", "org.example.android.events.AndroidEventIndex")
+    arg("AROUTER_MODULE_NAME", "shop")
 }
 
 tasks.withType<Test>().configureEach {

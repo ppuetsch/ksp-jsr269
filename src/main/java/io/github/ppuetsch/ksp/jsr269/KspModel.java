@@ -635,6 +635,16 @@ final class KspModel {
         return false;
     }
 
+    /**
+     * Depending on the Kotlin version and its annotation target rules, KSP reports an annotation
+     * such as {@code @JvmField} on the property or only on its backing field.
+     */
+    boolean hasFieldAnnotation(KSPropertyDeclaration property, String qualifiedName) {
+        final var backingField = KspApiLevel.BACKING_FIELDS ? property.getBackingField() : null;
+        return hasAnnotation(property, qualifiedName)
+                || (backingField != null && hasAnnotation(backingField, qualifiedName));
+    }
+
     private static String annotationClassName(KSAnnotation annotation) {
         return qualifiedNameOf(annotation.getAnnotationType().resolve().getDeclaration());
     }

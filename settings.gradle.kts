@@ -42,8 +42,8 @@ val compatibilityPrefix = "compatibility."
 val buildsAgainstOtherVersions = providers.gradlePropertiesPrefixedBy(compatibilityPrefix).get().isNotEmpty()
 
 // The same comparison in an Android library with the Android Gradle plugin's built-in Kotlin, which leaves kapt to its
-// legacy-kapt plugin: Lynx and EventBus, whose Android users ask for KSP support. Not in builds against other versions:
-// the Android Gradle plugin requires a Kotlin Gradle plugin newer than the oldest Kotlin those builds test.
+// legacy-kapt plugin: Lynx, EventBus and ARouter, whose Android users ask for KSP support. Not in builds against other
+// versions: the Android Gradle plugin requires a Kotlin Gradle plugin newer than the oldest Kotlin those builds test.
 if (!buildsAgainstOtherVersions) {
     include(":integration-tests:android:with-ksp")
     include(":integration-tests:android:with-kapt")
