@@ -122,6 +122,8 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     arguments = parse_arguments()
     results = load_results(arguments.results)
+    if not results:
+        sys.exit(f"no results in {arguments.results}: the published report stays as it is")
     if arguments.plan:
         results += pending_results(arguments.plan, results)
     arguments.output.mkdir(parents=True, exist_ok=True)

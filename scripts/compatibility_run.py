@@ -1,4 +1,4 @@
-"""Runs the integration test builds of one job of the compatibility plan and records how each one ended.
+"""Runs the integration test builds of some jobs of the compatibility plan and records how each one ended.
 
 A run passes if the bridge under KSP generates exactly the Java sources kapt generates for the same Kotlin code, and
 both compile. A run whose downloads Maven Central still refuses after every repetition is not tested: it says nothing
@@ -97,10 +97,14 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     arguments = parse_arguments()
     project = Path(__file__).resolve().parent.parent
-    planned_runs = runs_of_job(arguments.plan, arguments.kotlin, arguments.axis)
+    axes: list[str] = json.loads(arguments.axes)
     refusing_ksp: set[Version] = set()
     deadline = time.monotonic() + JOB_TIME_BUDGET_SECONDS
-    results = [execute(project, arguments.axis, planned_run, refusing_ksp, deadline) for planned_run in planned_runs]
+    results = [
+        execute(project, axis, planned_run, refusing_ksp, deadline)
+        for axis in axes
+        for planned_run in runs_of_job(arguments.plan, arguments.kotlin, axis)
+    ]
     write_results(results, arguments.output)
     sys.exit(1 if any(result.ist_fehlschlag() for result in results) else 0)
 
@@ -109,7 +113,7 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--kotlin", required=True)
-    parser.add_argument("--axis", required=True)
+    parser.add_argument("--axes", required=True, help="JSON list of the axes of the plan jobs to build")
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args()
 
