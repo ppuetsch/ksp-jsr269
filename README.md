@@ -91,6 +91,7 @@ Gradle plugin applied, the line in the middle is all a build needs. The example 
 | [EventBus](https://github.com/greenrobot/EventBus) subscriber index | `ksp("org.greenrobot:eventbus-annotation-processor:3.3.1")` and `ksp { arg("eventBusIndex", "com.example.MyEventBusIndex") }` | [eventbus](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/eventbus) |
 | [jooby](https://jooby.io/) MVC routes, generated as Kotlin (from ksp-jsr269 0.4.0) | `ksp("io.jooby:jooby-apt:4.6.0")` | [jooby](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/jooby) |
 | [Lynx](https://lynxjs.org/) custom elements (Android) | `ksp("org.lynxsdk.lynx:lynx-processor:4.3.0")` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
+| [ARouter](https://github.com/alibaba/ARouter) routes, services, interceptors and `@Autowired` fields (Android; from ksp-jsr269 0.5.0) | `ksp("com.alibaba:arouter-compiler:1.5.2")` and `ksp { arg("AROUTER_MODULE_NAME", project.name) }` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
 
 Versions are those of the integration tests; the "works with" badges show which others are tested.
 The Hibernate and QueryDSL examples configure the allopen plugin for JPA entities, which the Gradle plugin passes on.
@@ -193,8 +194,10 @@ Please report processors that fail or behave differently than under kapt as an i
     for a Kotlin controller, with path, optional query and posted parameters, tested through jooby's `MockRouter`
 - `integration-tests/android` does the same in an Android library built with the Android Gradle plugin 9 and its
   built-in Kotlin, where kapt needs the `com.android.legacy-kapt` plugin: [Lynx](https://lynxjs.org/) generates the
-  property setter, method invoker and behavior registry of a custom element written in Kotlin, and EventBus the
-  subscriber index for subscribers with Android's thread modes. Both are compared with kapt for the `debug` variant.
+  property setter, method invoker and behavior registry of a custom element written in Kotlin, EventBus the
+  subscriber index for subscribers with Android's thread modes, and [ARouter](https://github.com/alibaba/ARouter) the
+  route groups of a screen and a service, the provider and interceptor registries and the injector of a screen's
+  `@JvmField @Autowired` parameters. All are compared with kapt for the `debug` variant.
   It needs an Android SDK (`ANDROID_HOME`), and the compatibility workflow leaves it out, as the Android Gradle plugin
   requires a newer Kotlin Gradle plugin than the oldest Kotlin it tests.
 - The Gradle plugin's tests apply it with the Kotlin, KSP and allopen plugins, and a functional test builds a Kotlin

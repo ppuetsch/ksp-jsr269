@@ -19,6 +19,7 @@ jooby = "4.6.0"
 javax-inject = "1"
 android-gradle-plugin = "9.5.3"
 lynx = "4.3.0"
+arouter = "1.5.2"
 androidx-annotation = "1.11.0"
 jakarta-persistence = "3.2.0"
 h2 = "2.5.252"
@@ -50,6 +51,7 @@ floor-httpclient = "4.5.13"
 floor-jose4j = "0.9.6"
 floor-bouncycastle = "1.85"
 floor-jdom2 = "2.0.6.1"
+floor-fastjson = "1.2.84"
 
 [libraries]
 ksp-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
@@ -86,6 +88,8 @@ jooby-apt = { module = "io.jooby:jooby-apt", version.ref = "jooby" }
 jooby-test = { module = "io.jooby:jooby-test", version.ref = "jooby" }
 lynx = { module = "org.lynxsdk.lynx:lynx", version.ref = "lynx" }
 lynx-processor = { module = "org.lynxsdk.lynx:lynx-processor", version.ref = "lynx" }
+arouter-api = { module = "com.alibaba:arouter-api", version.ref = "arouter" }
+arouter-compiler = { module = "com.alibaba:arouter-compiler", version.ref = "arouter" }
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidx-annotation" }
 jakarta-persistence-api = { module = "jakarta.persistence:jakarta.persistence-api", version.ref = "jakarta-persistence" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }

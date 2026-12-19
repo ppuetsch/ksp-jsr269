@@ -34,6 +34,7 @@ final class MemberCollector {
     private static final String JVM_TRANSIENT = "kotlin.jvm.Transient";
     private static final String JVM_VOLATILE = "kotlin.jvm.Volatile";
     private static final String CONSTRUCTOR_NAME = "<init>";
+    private static final Set<Modifier> FIELD_ONLY_MODIFIERS = EnumSet.of(Modifier.VOLATILE, Modifier.TRANSIENT);
 
     private final KspModel model;
     private final KspTypeElement owner;
@@ -127,8 +128,8 @@ final class MemberCollector {
     }
 
     private void addKotlinProperty(KSPropertyDeclaration property) {
-        final var accessorModifiers = memberModifiers(property);
-        final boolean jvmField = model.hasAnnotation(property, JVM_FIELD);
+        final var accessorModifiers = accessorModifiers(property);
+        final boolean jvmField = model.hasFieldAnnotation(property, JVM_FIELD);
         final boolean constant = property.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.CONST);
         final boolean lateInit = property.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.LATEINIT);
         final boolean exposesField = jvmField || constant || lateInit;
@@ -175,12 +176,39 @@ final class MemberCollector {
      * plugin makes members open unless they are declared final explicitly.
      */
     private Set<Modifier> memberModifiers(KSDeclaration member) {
-        final var modifiers = model.javaModifiers(member);
+        return withAllOpen(member, model.javaModifiers(member));
+    }
+
+    private Set<Modifier> withAllOpen(KSDeclaration member, Set<Modifier> modifiers) {
         final boolean explicitlyFinal = member.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.FINAL);
         if (model.isOpenedByCompilerPlugin(declaration) && !explicitlyFinal && !modifiers.contains(Modifier.PRIVATE)) {
             modifiers.remove(Modifier.FINAL);
         }
         return modifiers;
+    }
+
+    /**
+     * KSP gives a property the modifiers of its field as well, but no method is volatile or transient;
+     * and for a volatile field, which cannot be final, it leaves out the final of the accessors.
+     */
+    private Set<Modifier> accessorModifiers(KSPropertyDeclaration property) {
+        final var modifiers = model.javaModifiers(property);
+        final boolean finalLeftOutForVolatileField = modifiers.contains(Modifier.VOLATILE) && !isOverridable(property);
+        modifiers.removeAll(FIELD_ONLY_MODIFIERS);
+        if (finalLeftOutForVolatileField) {
+            modifiers.add(Modifier.FINAL);
+        }
+        return withAllOpen(property, modifiers);
+    }
+
+    private boolean isOverridable(KSPropertyDeclaration property) {
+        final var kotlinModifiers = property.getModifiers();
+        final boolean overridesWithoutFinal = kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.OVERRIDE)
+                && !kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.FINAL);
+        return owner.isKotlinInterface()
+                || kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.OPEN)
+                || kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.ABSTRACT)
+                || overridesWithoutFinal;
     }
 
     private Set<Modifier> fieldModifiers(
@@ -197,10 +225,10 @@ final class MemberCollector {
         if (declaration.getClassKind() == ClassKind.OBJECT || accessorModifiers.contains(Modifier.STATIC)) {
             modifiers.add(Modifier.STATIC);
         }
-        if (model.hasAnnotation(property, JVM_TRANSIENT)) {
+        if (model.hasFieldAnnotation(property, JVM_TRANSIENT)) {
             modifiers.add(Modifier.TRANSIENT);
         }
-        if (model.hasAnnotation(property, JVM_VOLATILE)) {
+        if (model.hasFieldAnnotation(property, JVM_VOLATILE)) {
             modifiers.add(Modifier.VOLATILE);
         }
         return modifiers;
@@ -283,7 +311,7 @@ final class MemberCollector {
                 ? KspNoType.VOID
                 : model.javaType(
                         function.getReturnType().resolve(), descriptor.get().returnType(), false));
-        final var modifiers = declaredInJava() ? model.javaModifiers(function) : memberModifiers(function);
+        final var modifiers = executableModifiers(function, constructor);
         final boolean isDefault = isDefaultMethod(function, modifiers, kotlin);
         if (isDefault) {
             modifiers.add(Modifier.DEFAULT);
@@ -314,6 +342,12 @@ final class MemberCollector {
                         function));
         model.register(function, executable);
         members.add(executable);
+    }
+
+    /** KSP marks a Kotlin constructor final, which a Java constructor cannot be: javac shows only its visibility. */
+    private Set<Modifier> executableModifiers(KSFunctionDeclaration function, boolean constructor) {
+        final var modifiers = declaredInJava() ? model.javaModifiers(function) : memberModifiers(function);
+        return constructor ? visibilityOf(modifiers) : modifiers;
     }
 
     /**

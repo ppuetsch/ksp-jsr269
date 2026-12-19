@@ -379,6 +379,7 @@ val androidFloorVersions =
         "org.bouncycastle:bcpkix-jdk18on" to libs.versions.floor.bouncycastle,
         "org.bouncycastle:bcutil-jdk18on" to libs.versions.floor.bouncycastle,
         "org.jdom:jdom2" to libs.versions.floor.jdom2,
+        "com.alibaba:fastjson" to libs.versions.floor.fastjson,
     ).mapValues { (_, version) -> version.get() }
 
 // The Android integration tests configure the Android Gradle plugin in their own build files; what all integration
@@ -394,8 +395,9 @@ listOf("with-ksp", "with-kapt").mapNotNull { variant -> findProject(":integratio
         }
         // Lint is not what these projects test
         tasks.matching { task -> task.name.startsWith("lint") }.configureEach { enabled = false }
-        // Lynx requires Gson 2.8.5 and Guava 27, and the configuration of Android's lint tool, which locking and the
-        // software bill of materials still resolve, older libraries with known vulnerabilities
+        // Lynx requires Gson 2.8.5 and Guava 27, ARouter fastjson 1.2.69 and Commons Lang 3.5, and the configuration
+        // of Android's lint tool, which locking and the software bill of materials still resolve, older libraries with
+        // known vulnerabilities
         dependencies.components.all<RaiseDependenciesToFloors> { params(androidFloorVersions) }
     }
 }
