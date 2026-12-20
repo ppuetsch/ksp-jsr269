@@ -1,0 +1,3 @@
+# The documentation build: MkDocs with the Material theme. docs/requirements.txt pins it and every dependency to
+# hashes; regenerate it with: pip-compile --generate-hashes --strip-extras docs/requirements.in
+mkdocs-material==9.8.3

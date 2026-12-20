@@ -9,3 +9,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # The documentation build's Python packages, pinned to hashes in docs/requirements.txt
+  - package-ecosystem: pip
+    directory: /docs
+    schedule:
+      interval: weekly
+    groups:
+      documentation:
+        patterns: ["*"]
