@@ -38,9 +38,11 @@ existing annotation processors run under KSP unchanged.
 - No change to the annotation processors; their options are passed as usual
 - Processors see Kotlin the way `javac` sees the class files the Kotlin compiler produces, as with kapt
 - Round semantics as in `javac`: supported annotations, claiming, generated sources processed in the next round
-- No runtime dependencies; Java 17 or newer, KSP2 from the release for Kotlin 2.2.0 on
+- Java 17 or newer, KSP2 from the release for Kotlin 2.2.0 on; one tiny runtime dependency (`org.jetbrains:annotations`)
 
-Documentation for every release: **[ksp-jsr269.readthedocs.io](https://ksp-jsr269.readthedocs.io/)**.
+**Documentation: [ksp-jsr269.readthedocs.io](https://ksp-jsr269.readthedocs.io/)**, with a
+[migration guide from kapt](https://ksp-jsr269.readthedocs.io/en/latest/guides/migrating-from-kapt/), a page for each
+tested processor and [troubleshooting](https://ksp-jsr269.readthedocs.io/en/latest/guides/troubleshooting/).
 
 ## Usage
 
@@ -102,157 +104,30 @@ Gradle plugin applied, the line in the middle is all a build needs. The example 
 | [ARouter](https://github.com/alibaba/ARouter) routes, services, interceptors and `@Autowired` fields (Android; from ksp-jsr269 0.5.0) | `ksp("com.alibaba:arouter-compiler:1.5.2")` and `ksp { arg("AROUTER_MODULE_NAME", project.name) }` | [android](https://github.com/ppuetsch/ksp-jsr269/tree/main/integration-tests/android) |
 
 Versions are those of the integration tests; the "works with" badges show which others are tested.
+The documentation has [a page for each processor](https://ksp-jsr269.readthedocs.io/en/latest/processors/), with its
+setup and what to watch out for.
 The Hibernate and QueryDSL examples configure the allopen plugin for JPA entities, which the Gradle plugin passes on.
 Processors not in the list are welcome to be tried; please report those that fail as an issue.
 
-### Options
+### Options and more
 
-| Option | Meaning |
-|---|---|
-| `jsr269.processors` | Comma-separated class names of the processors to run. Without it, every processor registered on the KSP classpath runs. |
-| `jsr269.kotlinMetadata` | `false` leaves out the `kotlin.Metadata` annotation of Kotlin classes (see [What processors see](#what-processors-see)), for a processor that reads the serialized declarations in it and fails on empty ones. |
-| `jsr269.allOpenAnnotations` | Comma-separated annotations the Kotlin allopen plugin is configured with (including presets such as `plugin.spring`). KSP sees classes as declared, but the plugin makes them open in the class file, which changes the signatures Kotlin generates (`List<? extends Book>` instead of `List<Book>`). The Gradle plugin sets it from the allopen configuration. |
+ksp-jsr269 reads a few options of its own (`jsr269.processors`, `jsr269.kotlinMetadata`, `jsr269.allOpenAnnotations`);
+everything else goes to the processors. The documentation covers
 
-For example, for JPA entities opened by the allopen plugin, in a build without the Gradle plugin:
-
-```kotlin
-allOpen {
-    annotations("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
-}
-
-ksp {
-    arg("jsr269.allOpenAnnotations", "jakarta.persistence.Entity,jakarta.persistence.MappedSuperclass,jakarta.persistence.Embeddable")
-}
-```
-
-## Incremental processing
-
-Processing is as incremental as each processor declares for Gradle in `META-INF/gradle/incremental.annotation.processors`,
-and KSP then decides per generated file what has to be processed again after a change:
-
-| Declared | Generated files depend on | After a change, processed again |
-|---|---|---|
-| `isolating` (Hibernate Processor, MapStruct) | the sources of their originating elements, plus what KSP traces from them, such as a superclass in another file | only the changed sources and those depending on them |
-| `aggregating` | any source | the changed sources and the sources of all generated files |
-| `dynamic` (Immutables) | as the processor's supported options say after initialization (`org.gradle.annotation.processing.isolating` or `...aggregating`) | |
-| nothing | everything | all sources |
-
-A generated file without an originating element in the sources makes every source processed again, as Gradle does a
-full rebuild then.
-
-## What processors see
-
-- Properties are private fields with getters and setters; `@JvmField`, `lateinit` and `const` expose the field, and the
-  naming rules for `isX` and `@JvmName` apply.
-- Kotlin types are their Java counterparts: `Int` is `int` or `java.lang.Integer` depending on nullability and position,
-  `List<T>` is `java.util.List<T>`, `IntArray` is `int[]`, `vararg` parameters are arrays, type aliases are expanded.
-- Declaration-site variance becomes the wildcards Kotlin writes into class files.
-- Annotations sit where Kotlin puts them (field, getter, setter parameter, ...), including Kotlin's `@NotNull`/`@Nullable`.
-- Repeated annotations appear inside their container: `@Mapping(...) @Mapping(...)` is `@Mappings({...})`, as in `javac`.
-- `getAnnotation(Class)` works, with `MirroredTypeException` for `Class` members as in `javac`.
-- Java annotation types from libraries carry `@Retention`, `@Target` and `@Documented` as in Java, not in the Kotlin
-  form KSP gives them (`@kotlin.annotation.Retention`), so a check such as Toothpick's for a runtime-retained scope
-  annotation passes. Kotlin's view does not keep `ElementType.MODULE` nor the order of the targets.
-- KDoc is the doc comment, `@Throws` declares checked exceptions, `fun interface`s are functional interfaces.
-- Diagnostics are reported at the Kotlin declaration they refer to.
-- Classes compiled from Kotlin carry `kotlin.Metadata`, as in kapt's stubs, so processors such as jooby's that tell
-  Kotlin from Java by it generate Kotlin. It gives the kind and the metadata version; the serialized declarations
-  (`d1`, `d2`) are empty.
-- The option `kapt.kotlin.generated` names a directory: Kotlin sources a processor writes there are compiled and
-  processed in the next round, as with kapt.
-
-## Limitations
-
-- KSP cannot read resources: `Filer.getResource` throws `FileNotFoundException`, so processors that read files such as
-  `persistence.xml` from the source path do not see them. `Filer.createClassFile` is not supported either.
-- KSP has one output for files other than sources: resources a processor creates in `SOURCE_OUTPUT`, such as
-  Hibernate's `entity/index`, end up next to those of `CLASS_OUTPUT`, and so on the classpath.
-- Processors that use `javac` internals or the compiler tree API (`com.sun.source`, as Lombok does) cannot run.
-- `suspend` functions and extension functions and properties are not shown to processors.
-- Without the Gradle plugin, the allopen plugin's annotations have to be repeated as `jsr269.allOpenAnnotations`.
-- Annotation members have their default values from the usages of the annotation in the sources; for an annotation type
-  that is used nowhere, they are read from the annotation class on the KSP classpath.
-- Repeatable annotations declared in Kotlin (`kotlin.annotation.Repeatable`) are not put into their container.
-
-Please report processors that fail or behave differently than under kapt as an issue.
-
-## How it is tested
-
-- For each of thirteen annotation processors, `integration-tests/<processor>/with-ksp` and `.../with-kapt` compile the same
-  Kotlin sources (`integration-tests/<processor>/fixtures`), once through ksp-jsr269 and once through kapt.
-  `compareWithKapt` fails unless both generate byte-identical Java and Kotlin sources and resources. Both variants then run the
-  same tests against the generated code:
-  - [Hibernate Processor](https://docs.hibernate.org/orm/current/introduction/html_single/#generator): JPA static
-    metamodel, Jakarta Data repositories, `@HQL` and `@Find` methods, tested against an H2 database
-  - [MapStruct](https://mapstruct.org/): a mapper with nested properties, collections, enum value mappings,
-    constructor-filled data classes and an update method for a mutable target
-  - [Immutables](https://immutables.github.io/): value classes from a Kotlin interface and an abstract class, with
-    nullable, collection, default and derived attributes and a check method
-  - [Spring Boot configuration processor](https://docs.spring.io/spring-boot/specification/configuration-metadata/annotation-processor.html):
-    `spring-configuration-metadata.json` for setter- and constructor-bound `@ConfigurationProperties` with KDoc
-    descriptions, nested groups, collections, enums and a deprecated property
-  - [QueryDSL](https://github.com/OpenFeign/querydsl) (the maintained OpenFeign fork): query types for JPA entities with
-    an embeddable, a mapped superclass, associations and an element collection, used to build predicates
-  - [picocli](https://picocli.info/) (`picocli-codegen`): GraalVM native-image configuration for commands with
-    options, parameters, an enum, a negatable option, a subcommand and the standard help mixin, and a run of the command
-  - [AutoFactory](https://github.com/google/auto/tree/main/factory): factories with provided dependencies, a custom
-    name, an implemented interface and one method per constructor
-  - [EventBus](https://github.com/greenrobot/EventBus): the subscriber index for subscribers with thread mode,
-    priority and sticky options and a subscriber subclass, delivering events through it. EventBus writes the index in
-    the order of a `HashMap` keyed by elements, which javac hashes by identity, so for this one file only the lines,
-    not their order, have to match
-  - [jooby](https://jooby.io/) (`jooby-apt`): the route class of an MVC controller, which jooby generates as Kotlin
-    for a Kotlin controller, with path, optional query and posted parameters, tested through jooby's `MockRouter`
-  - [Toothpick](https://github.com/stephanenicolas/toothpick): factories for `@Inject` constructors, among them a
-    `@Singleton`, and the member injector for a `lateinit` field and a method, injecting through a scope
-  - [dsl-json](https://github.com/ngs-doo/dsl-json): converters for a data class created through its constructor, with
-    a renamed attribute, a nested class, a list and an enum, and for a class filled through its setters, used without
-    dsl-json's reflection fallback
-  - [Tikxml](https://github.com/Tickaroo/tikxml): type adapters for classes filled through setters, with attributes,
-    property elements and a list of child elements, and for a data class created through its annotated constructor
-  - [Quarkus extension processor](https://quarkus.io/guides/writing-extensions): the lists of build steps and
-    configuration roots in the deployment module of an extension written in Kotlin. Quarkus generates the
-    configuration documentation only in Maven builds, under kapt as under KSP
-- `integration-tests/android` does the same in an Android library built with the Android Gradle plugin 9 and its
-  built-in Kotlin, where kapt needs the `com.android.legacy-kapt` plugin: [Lynx](https://lynxjs.org/) generates the
-  property setter, method invoker and behavior registry of a custom element written in Kotlin, EventBus the
-  subscriber index for subscribers with Android's thread modes, and [ARouter](https://github.com/alibaba/ARouter) the
-  route groups of a screen and a service, the provider and interceptor registries and the injector of a screen's
-  `@JvmField @Autowired` parameters. All are compared with kapt for the `debug` variant.
-  It needs an Android SDK (`ANDROID_HOME`), and the compatibility workflow leaves it out, as the Android Gradle plugin
-  requires a newer Kotlin Gradle plugin than the oldest Kotlin it tests.
-- The Gradle plugin's tests apply it with the Kotlin, KSP and allopen plugins, and a functional test builds a Kotlin
-  project with MapStruct that declares nothing but the processor.
-- The unit tests run KSP in-process: the Java view of Kotlin declarations is checked against `javap` output of the
-  Kotlin compiler, and a test processor checks round semantics, the element API, type relations and, with KSP's
-  incremental mode, which sources are processed again after a change for each incremental category.
-- Every week, the [compatibility workflow](.github/workflows/compatibility.yml) repeats the comparison with kapt for
-  every Kotlin release since 2.2.0, combined with every KSP, Hibernate, MapStruct, Spring Boot, QueryDSL, picocli,
-  AutoFactory, EventBus, jooby, Toothpick and dsl-json release of the last 18 months, and at least the newest release of
-  each, along with the newest Quarkus release of each line and Tikxml 0.8.13 (about 6,100 builds). The result is [COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md), and the
-  "works with" badges above. Locally, one combination builds with, for example,
-  `./gradlew --dependency-verification=off --write-locks -Pcompatibility.kotlin=2.2.10 -Pcompatibility.hibernate=7.1.0.Final :integration-tests:hibernate:with-ksp:compareWithKapt`
-  (each `-Pcompatibility.<name>` replaces that version of `gradle/libs.versions.toml`; `ksp-gradle-plugin` is the KSP
-  the integration tests run under).
-
-## Performance
-
-`scripts/benchmark.py` generates 300 entities with Jakarta Data repositories for Hibernate Processor and 300 mappers
-for MapStruct, and builds each through kapt and through ksp-jsr269 (median of five builds in a warm Gradle daemon;
-Intel Core Ultra 9 285H, Windows 11, JDK 25, Kotlin 2.5.0, KSP 2.3.16; both generate identical sources):
-
-| | kapt | ksp-jsr269 |
-|---|---|---|
-| Hibernate Processor, whole build | 16.4 s | 15.0 s |
-| MapStruct, whole build | 17.4 s | 13.7 s |
-| Hibernate Processor, annotation processing only | 9.1 s | 11.1 s |
-| MapStruct, annotation processing only | 12.9 s | 7.7 s |
-
-The whole build is stub generation, annotation processing and Kotlin and Java compilation under kapt, and annotation
-processing and compilation under KSP. The gain comes from leaving out kapt's stubs, not from faster processors: the
-bridge builds the `javax.lang.model` view from KSP's symbols, and a processor that reads much of it, as Hibernate
-Processor does, takes about as long as under kapt. Expect builds 10 to 30 % faster, not the speed of processors
-written for KSP.
+- [Options](https://ksp-jsr269.readthedocs.io/en/latest/reference/options/)
+- [What processors see](https://ksp-jsr269.readthedocs.io/en/latest/reference/java-view/): the Java view of Kotlin
+  declarations, as under kapt
+- [Incremental processing](https://ksp-jsr269.readthedocs.io/en/latest/reference/incremental/)
+- [Limitations](https://ksp-jsr269.readthedocs.io/en/latest/reference/limitations/): processors that use `javac`
+  internals, such as Lombok, cannot run, and KSP cannot read resources
+- [Android](https://ksp-jsr269.readthedocs.io/en/latest/guides/android/)
+- [Compatibility](https://ksp-jsr269.readthedocs.io/en/latest/project/compatibility/): every Kotlin release since
+  2.2.0 with the KSP and processor releases of the last 18 months, compared with kapt every week
+  ([COMPATIBILITY.md](https://github.com/ppuetsch/ksp-jsr269/blob/compatibility-report/COMPATIBILITY.md))
+- [Performance](https://ksp-jsr269.readthedocs.io/en/latest/project/performance/): whole builds 10 to 30 % faster than
+  with kapt
+- [How it works](https://ksp-jsr269.readthedocs.io/en/latest/reference/how-it-works/) and
+  [testing another processor](https://ksp-jsr269.readthedocs.io/en/latest/project/testing-a-processor/)
 
 ## Build
 
@@ -315,7 +190,8 @@ GitHub Actions are pinned to commit SHAs; Dependabot keeps them current.
 
 ### Releasing
 
-Set `version` in `build.gradle.kts`, merge, then push a tag `v<version>`. The release workflow builds and tests, signs
+Set `version` in `build.gradle.kts` and the previous version in the setup snippets of the README and
+`docs/` (not in the notes on which release a fix came with) and in `examples/quarkus-panache-next/build.gradle.kts`, merge, then push a tag `v<version>`. The release workflow builds and tests, signs
 the artifacts, uploads them to Maven Central and creates the GitHub release. Central stops after validation: press
 **Publish** on [central.sonatype.com/publishing/deployments](https://central.sonatype.com/publishing/deployments),
 because a version on Central can never be changed or removed.

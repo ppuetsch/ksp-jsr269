@@ -5,3 +5,5 @@ build/
 *.iml
 out/
 __pycache__/
+# the Javadoc, copied into the documentation site by scripts/build-docs-readthedocs.sh
+docs/api/

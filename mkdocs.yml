@@ -1,0 +1,94 @@
+site_name: ksp-jsr269
+site_description: Run Java annotation processors (JSR 269) on Kotlin sources through KSP, without kapt.
+site_url: https://ksp-jsr269.readthedocs.io/
+repo_url: https://github.com/ppuetsch/ksp-jsr269
+repo_name: ppuetsch/ksp-jsr269
+edit_uri: edit/main/docs/
+copyright: Apache License 2.0
+
+theme:
+  name: material
+  # system fonts: no requests to Google Fonts from readers' browsers
+  font: false
+  features:
+    - content.code.copy
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep purple
+      toggle:
+        icon: material/brightness-7
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep purple
+      toggle:
+        icon: material/brightness-4
+        name: Light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+# the Javadoc, which scripts/build-docs-readthedocs.sh copies to docs/api, brings license notices as Markdown
+not_in_nav: |
+  /api/
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Guides:
+      - Getting started: guides/getting-started.md
+      - Migrating from kapt: guides/migrating-from-kapt.md
+      - Android: guides/android.md
+      - Troubleshooting: guides/troubleshooting.md
+  - Processors:
+      - Overview: processors/index.md
+      - Hibernate Processor: processors/hibernate.md
+      - MapStruct: processors/mapstruct.md
+      - Immutables: processors/immutables.md
+      - Spring Boot configuration processor: processors/spring-boot.md
+      - QueryDSL: processors/querydsl.md
+      - picocli: processors/picocli.md
+      - AutoFactory: processors/auto-factory.md
+      - EventBus: processors/eventbus.md
+      - jooby: processors/jooby.md
+      - Toothpick: processors/toothpick.md
+      - dsl-json: processors/dsl-json.md
+      - Tikxml: processors/tikxml.md
+      - Quarkus extension processor: processors/quarkus-extension.md
+      - Lynx: processors/lynx.md
+      - ARouter: processors/arouter.md
+  - Reference:
+      - Options: reference/options.md
+      - What processors see: reference/java-view.md
+      - Incremental processing: reference/incremental.md
+      - Limitations: reference/limitations.md
+      - How it works: reference/how-it-works.md
+      - API (Javadoc): api/index.html
+  - Project:
+      - Compatibility: project/compatibility.md
+      - Performance: project/performance.md
+      - Testing another processor: project/testing-a-processor.md
+      - Releases and verification: project/releases.md

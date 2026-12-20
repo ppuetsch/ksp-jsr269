@@ -93,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the docs exactly as Read the Docs does (fails on any Javadoc problem)
+      - name: Build the docs exactly as Read the Docs does (fails on any Javadoc problem or broken link)
         env:
           READTHEDOCS_OUTPUT: ${{ runner.temp }}/readthedocs
         run: scripts/build-docs-readthedocs.sh
