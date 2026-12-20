@@ -132,10 +132,14 @@ repositories {
 }
 
 dependencies {
-    // provided by KSP at run time: the published artifact has no dependencies of its own
+    // provided by KSP at run time
     compileOnly(libs.ksp.api)
     compileOnly(libs.kotlin.stdlib)
     compileOnly(libs.jspecify)
+    // the published artifact's only dependency: KSP before 2.3.2 leaves out the defaults of annotation members of
+    // library annotations, and the bridge reads them from the annotation class on the processor class path instead;
+    // Kotlin's compiler puts these annotations on every library signature, AutoFactory reads their defaults
+    runtimeOnly(libs.jetbrains.annotations)
 
     errorprone(libs.errorprone.core)
     errorprone(libs.nullaway)
