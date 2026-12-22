@@ -34,26 +34,16 @@ final class DefaultArgumentOverloads {
             return List.of();
         }
         final var parameters = function.getParameters();
-        final long defaultCount =
-                parameters.stream().filter(KSValueParameter::getHasDefault).count();
+        final var defaults =
+                parameters.stream().filter(KSValueParameter::getHasDefault).toList();
         final var overloads = new ArrayList<List<KSValueParameter>>();
-        for (int keptDefaults = 0; keptDefaults < defaultCount; keptDefaults++) {
-            overloads.add(withFirstDefaults(parameters, keptDefaults));
+        for (int keptDefaults = 0; keptDefaults < defaults.size(); keptDefaults++) {
+            final var leftOut = defaults.subList(keptDefaults, defaults.size());
+            overloads.add(parameters.stream()
+                    .filter(parameter -> !leftOut.contains(parameter))
+                    .toList());
         }
         return List.copyOf(overloads);
-    }
-
-    private static List<KSValueParameter> withFirstDefaults(List<KSValueParameter> parameters, int keptDefaults) {
-        final var kept = new ArrayList<KSValueParameter>();
-        int defaultsSeen = 0;
-        for (var parameter : parameters) {
-            if (!parameter.getHasDefault()) {
-                kept.add(parameter);
-            } else if (defaultsSeen++ < keptDefaults) {
-                kept.add(parameter);
-            }
-        }
-        return List.copyOf(kept);
     }
 
     /** Whether Kotlin adds a constructor without parameters that calls the primary one with all of its defaults. */

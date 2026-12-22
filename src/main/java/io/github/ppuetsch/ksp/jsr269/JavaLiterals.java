@@ -19,20 +19,25 @@ final class JavaLiterals {
             return '"' + escaped(string, '"') + '"';
         } else if (constant instanceof Character character) {
             return "'" + escaped(character.toString(), '\'') + "'";
-        } else if (constant instanceof Long longValue) {
-            return longValue + "L";
-        } else if (constant instanceof Float floatValue) {
-            return floatLiteral(floatValue);
-        } else if (constant instanceof Double doubleValue) {
-            return doubleLiteral(doubleValue);
-        } else if (constant instanceof Byte byteValue) {
-            return String.format(Locale.ROOT, "(byte)0x%02x", byteValue);
-        } else if (constant instanceof Short shortValue) {
-            return "(short)" + shortValue;
         } else if (constant instanceof Integer || constant instanceof Boolean) {
             return constant.toString();
         }
-        throw new IllegalArgumentException("Not a constant: " + constant);
+        return suffixedOrCastNumber(constant);
+    }
+
+    private static String suffixedOrCastNumber(Object number) {
+        if (number instanceof Long longValue) {
+            return longValue + "L";
+        } else if (number instanceof Float floatValue) {
+            return floatLiteral(floatValue);
+        } else if (number instanceof Double doubleValue) {
+            return doubleLiteral(doubleValue);
+        } else if (number instanceof Byte byteValue) {
+            return String.format(Locale.ROOT, "(byte)0x%02x", byteValue);
+        } else if (number instanceof Short shortValue) {
+            return "(short)" + shortValue;
+        }
+        throw new IllegalArgumentException("Not a constant: " + number);
     }
 
     private static String floatLiteral(float value) {
