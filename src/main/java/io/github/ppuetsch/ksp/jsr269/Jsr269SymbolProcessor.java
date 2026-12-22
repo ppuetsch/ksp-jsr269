@@ -48,11 +48,8 @@ final class Jsr269SymbolProcessor implements SymbolProcessor {
     public List<KSAnnotated> process(Resolver resolver) {
         model.beginRound(resolver);
         initializeOnce();
-        final var round = KspRoundEnvironment.round(
-                model,
-                processingEnvironment.getElementUtils(),
-                toList(resolver.getNewFiles()),
-                processingEnvironment.errorRaised());
+        final var round =
+                KspRoundEnvironment.round(model, toList(resolver.getNewFiles()), processingEnvironment.errorRaised());
         dispatch(round);
         processingEnvironment.roundProcessed();
         return List.of();
@@ -75,8 +72,7 @@ final class Jsr269SymbolProcessor implements SymbolProcessor {
     private void runFinalRound() {
         if (initialized) {
             processingEnvironment.roundsFinished();
-            dispatch(KspRoundEnvironment.last(
-                    processingEnvironment.getElementUtils(), processingEnvironment.errorRaised()));
+            dispatch(KspRoundEnvironment.last(processingEnvironment.errorRaised()));
         }
         processingEnvironment.lastRoundProcessed();
     }

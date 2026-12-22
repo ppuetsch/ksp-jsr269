@@ -73,7 +73,7 @@ final class AnnotationProxies {
     private static List<AnnotationMirror> mirrorsOf(Element element, Class<? extends Annotation> annotationType) {
         final var name = annotationType.getCanonicalName();
         final var mirrors = new ArrayList<AnnotationMirror>();
-        for (var mirror : element.getAnnotationMirrors()) {
+        for (var mirror : InheritedAnnotations.presentOn(element)) {
             if (mirror.getAnnotationType().toString().equals(name)) {
                 mirrors.add(mirror);
             }

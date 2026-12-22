@@ -102,7 +102,8 @@ final class KspExecutableElement extends AbstractKspElement implements Executabl
                         .map(parameter -> (TypeVariable) parameter.asType())
                         .toList(),
                 getReturnType(),
-                parameters.get().stream().map(Element::asType).toList());
+                parameters.get().stream().map(Element::asType).toList(),
+                this::getThrownTypes);
     }
 
     @Override

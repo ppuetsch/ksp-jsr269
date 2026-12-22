@@ -47,6 +47,11 @@ class GeneratedMapperTest {
     }
 
     @Test
+    fun createsATargetWithDefaultsForAllParameters() {
+        assertEquals(AddressDto("Main Street 1", "London"), mapper.toAddressDto(Address("Main Street 1", "London")))
+    }
+
+    @Test
     fun updatesAMutableTargetThroughItsSetters() {
         val summary = CustomerSummary()
 

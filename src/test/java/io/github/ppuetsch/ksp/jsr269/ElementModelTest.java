@@ -300,7 +300,7 @@ class ElementModelTest {
         expected.put("number", "int 1");
         expected.put("big", "long 2L");
         expected.put("small", "short 3");
-        expected.put("tiny", "byte 4");
+        expected.put("tiny", "byte (byte)0x04");
         expected.put("letter", "char 'c'");
         expected.put("ratio", "float 1.5f");
         expected.put("precise", "double 2.5");

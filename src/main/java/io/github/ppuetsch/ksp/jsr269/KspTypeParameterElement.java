@@ -51,7 +51,8 @@ final class KspTypeParameterElement extends AbstractKspElement implements TypePa
     }
 
     TypeMirror upperBound() {
-        return bounds.get().get(0);
+        final var allBounds = bounds.get();
+        return allBounds.size() == 1 ? allBounds.get(0) : new KspIntersectionType(allBounds);
     }
 
     @Override
@@ -109,11 +110,12 @@ final class KspTypeParameterElement extends AbstractKspElement implements TypePa
         return visitor.visitTypeParameter(this, parameter);
     }
 
+    /** The overloads Kotlin generates for a function share its type parameters, although each is an element of its own. */
     @Override
     public boolean equals(Object other) {
         return other instanceof KspTypeParameterElement otherParameter
                 && name.equals(otherParameter.name)
-                && genericElement.toString().equals(otherParameter.genericElement.toString());
+                && (parameter.equals(otherParameter.parameter) || genericElement.equals(otherParameter.genericElement));
     }
 
     @Override

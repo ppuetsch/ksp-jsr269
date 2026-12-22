@@ -57,10 +57,6 @@ final class KspTypeElement extends AbstractKspElement implements TypeElement {
         return declaration;
     }
 
-    boolean isKotlinInterface() {
-        return declaration.getClassKind() == ClassKind.INTERFACE;
-    }
-
     @Override
     KSNode node() {
         return declaration;
@@ -82,6 +78,7 @@ final class KspTypeElement extends AbstractKspElement implements TypeElement {
         };
     }
 
+    /** A class file has no private top-level class: Kotlin makes it package-private. */
     @Override
     public Set<Modifier> getModifiers() {
         final var modifiers = EnumSet.noneOf(Modifier.class);
@@ -89,10 +86,13 @@ final class KspTypeElement extends AbstractKspElement implements TypeElement {
         if (isNestedStaticClass()) {
             modifiers.add(Modifier.STATIC);
         }
+        if (getNestingKind() == NestingKind.TOP_LEVEL) {
+            modifiers.remove(Modifier.PRIVATE);
+        }
         if (model.isOpenedByCompilerPlugin(declaration)) {
             modifiers.remove(Modifier.FINAL);
         }
-        if (getKind().isInterface()) {
+        if (getKind().isInterface() || KspModel.isSealedKotlinClass(declaration)) {
             modifiers.add(Modifier.ABSTRACT);
             modifiers.remove(Modifier.FINAL);
         }

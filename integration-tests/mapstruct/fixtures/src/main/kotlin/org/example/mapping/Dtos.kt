@@ -20,6 +20,15 @@ data class CustomerDto(
 )
 
 /**
+ * With defaults for all parameters, Kotlin adds a constructor without parameters. MapStruct prefers it and then calls
+ * the setters.
+ */
+data class AddressDto(
+    var street: String = "",
+    var city: String = "",
+)
+
+/**
  * A mutable target: MapStruct fills it through its setters, as a Java bean.
  */
 class CustomerSummary {

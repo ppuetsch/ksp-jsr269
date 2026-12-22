@@ -14,6 +14,8 @@ Most of these come from KSP, which has no `javac` underneath.
 ## Differences in what processors see
 
 - `suspend` functions and extension functions and properties are not shown to processors.
+- The `equals`, `hashCode` and `toString` Kotlin generates for data and value classes, the fields that hold the
+  delegates of delegated properties (`name$delegate`), and the accessors of private properties are not shown either.
 - Repeatable annotations declared in Kotlin (`kotlin.annotation.Repeatable`) are not put into their container.
 - Java annotation types from libraries do not keep `ElementType.MODULE` in their `@Target`, nor the order of the
   targets, as KSP shows them only in their Kotlin form.

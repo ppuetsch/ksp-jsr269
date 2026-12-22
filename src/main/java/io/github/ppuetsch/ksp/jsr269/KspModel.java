@@ -62,6 +62,7 @@ final class KspModel {
     private static final String REPEATABLE = "java.lang.annotation.Repeatable";
     private static final String FIELD_TARGET = "FIELD";
     private static final String PROPERTY_TARGET = "PROPERTY";
+    static final Set<Modifier> VISIBILITIES = EnumSet.of(Modifier.PUBLIC, Modifier.PROTECTED, Modifier.PRIVATE);
     private static final Pattern KSP_ERROR_TYPE_NAME = Pattern.compile("<ERROR TYPE: (.*)>");
 
     private static final Map<String, TypeKind> KOTLIN_PRIMITIVES = Map.of(
@@ -267,6 +268,10 @@ final class KspModel {
         }
     }
 
+    /**
+     * KSP leaves out the visibility of what is {@code internal} in Kotlin, which would make it package-private; the
+     * Kotlin compiler makes it public.
+     */
     Set<Modifier> javaModifiers(KSDeclaration declaration) {
         final var modifiers = EnumSet.noneOf(Modifier.class);
         for (var modifier : resolver().effectiveJavaModifiers(declaration)) {
@@ -285,6 +290,9 @@ final class KspModel {
                 case JAVA_STRICT -> modifiers.add(Modifier.STRICTFP);
                 default -> {}
             }
+        }
+        if (isCompiledFromKotlin(declaration) && Collections.disjoint(modifiers, VISIBILITIES)) {
+            modifiers.add(Modifier.PUBLIC);
         }
         return modifiers;
     }
@@ -388,7 +396,7 @@ final class KspModel {
         return new KspDeclaredType(element, typeArguments);
     }
 
-    TypeMirror objectType() {
+    DeclaredType objectType() {
         final var object = typeElement(JAVA_LANG_OBJECT);
         return object == null ? new KspErrorType(JAVA_LANG_OBJECT) : declaredType(object, List.of());
     }
@@ -586,9 +594,8 @@ final class KspModel {
         final var annotations = isJavaAnnotationType(declaration)
                 ? JavaMetaAnnotations.asInJava(this, annotationMirrors(declaration))
                 : annotationMirrors(declaration);
-        final boolean compiledFromKotlin =
-                declaration.getOrigin() == Origin.KOTLIN || declaration.getOrigin() == Origin.KOTLIN_LIB;
-        final var metadata = kotlinMetadata && compiledFromKotlin ? KotlinMetadataAnnotation.ofClass(this) : null;
+        final var metadata =
+                kotlinMetadata && isCompiledFromKotlin(declaration) ? KotlinMetadataAnnotation.ofClass(this) : null;
         if (metadata == null) {
             return annotations;
         }
@@ -598,10 +605,22 @@ final class KspModel {
         return List.copyOf(withMetadata);
     }
 
+    /** Java has {@code sealed}, too, but there such a class need not be abstract. */
+    static boolean isSealedKotlinClass(KSClassDeclaration declaration) {
+        return isCompiledFromKotlin(declaration)
+                && declaration.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.SEALED);
+    }
+
+    static boolean isDeclaredInJava(KSDeclaration declaration) {
+        return declaration.getOrigin() == Origin.JAVA || declaration.getOrigin() == Origin.JAVA_LIB;
+    }
+
+    private static boolean isCompiledFromKotlin(KSDeclaration declaration) {
+        return declaration.getOrigin() == Origin.KOTLIN || declaration.getOrigin() == Origin.KOTLIN_LIB;
+    }
+
     private static boolean isJavaAnnotationType(KSClassDeclaration declaration) {
-        final boolean declaredInJava =
-                declaration.getOrigin() == Origin.JAVA || declaration.getOrigin() == Origin.JAVA_LIB;
-        return declaredInJava && declaration.getClassKind() == ClassKind.ANNOTATION_CLASS;
+        return isDeclaredInJava(declaration) && declaration.getClassKind() == ClassKind.ANNOTATION_CLASS;
     }
 
     List<AnnotationMirror> annotationMirrors(List<KSAnnotation> annotations) {
@@ -853,6 +872,7 @@ final class KspModel {
         }
     }
 
+    /** Without {@code @Target}, Kotlin allows an annotation, also one declared in Java, on fields and properties. */
     private boolean isApplicableTo(KSAnnotation annotation, String target) {
         final var declaration = annotation.getAnnotationType().resolve().getDeclaration();
         for (var meta : annotationsOf(declaration)) {
@@ -861,9 +881,7 @@ final class KspModel {
                 return targetNames(meta).contains(target);
             }
         }
-        final boolean javaAnnotation =
-                declaration.getOrigin() == Origin.JAVA || declaration.getOrigin() == Origin.JAVA_LIB;
-        return javaAnnotation ? !PROPERTY_TARGET.equals(target) : true;
+        return true;
     }
 
     private static List<String> targetNames(KSAnnotation targetAnnotation) {
