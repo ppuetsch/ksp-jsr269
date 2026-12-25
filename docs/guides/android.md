@@ -7,7 +7,7 @@ into AGP, and kapt needs the separate `com.android.legacy-kapt` plugin; KSP and 
 plugins {
     id("com.android.library") // or com.android.application
     id("com.google.devtools.ksp") version "2.3.16"
-    id("io.github.ppuetsch.ksp-jsr269") version "0.5.0"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.6.0"
 }
 
 dependencies {
