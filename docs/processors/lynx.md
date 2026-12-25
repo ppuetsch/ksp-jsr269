@@ -10,7 +10,7 @@ written for Android: property setters, method invokers and the registry of behav
 plugins {
     id("com.android.library")
     id("com.google.devtools.ksp") version "2.3.16"
-    id("io.github.ppuetsch.ksp-jsr269") version "0.5.0"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.6.0"
 }
 
 dependencies {

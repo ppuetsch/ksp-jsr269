@@ -2,7 +2,7 @@ plugins {
     kotlin("jvm") version "2.4.20"
     kotlin("plugin.allopen") version "2.4.20"
     id("com.google.devtools.ksp") version "2.3.16"
-    id("io.github.ppuetsch.ksp-jsr269") version "0.5.0"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.6.0"
     id("io.quarkus") version "4.0.2"
 }
 

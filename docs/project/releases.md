@@ -19,8 +19,8 @@ Each release carries the jars, their PGP signatures, a CycloneDX SBOM and the pu
 
 ```bash
 gpg --import signing-key.asc
-gpg --verify ksp-jsr269-0.5.0.jar.asc ksp-jsr269-0.5.0.jar
-gh attestation verify ksp-jsr269-0.5.0.jar --repo ppuetsch/ksp-jsr269
+gpg --verify ksp-jsr269-0.6.0.jar.asc ksp-jsr269-0.6.0.jar
+gh attestation verify ksp-jsr269-0.6.0.jar --repo ppuetsch/ksp-jsr269
 ```
 
 ## How a release is made

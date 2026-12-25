@@ -5,7 +5,7 @@
 Check in this order:
 
 1. **Is ksp-jsr269 on the KSP classpath?** With the Gradle plugin, it is added once KSP is applied. Without it,
-   `ksp("io.github.ppuetsch:ksp-jsr269:0.5.0")` must be declared in every module, next to the processors.
+   `ksp("io.github.ppuetsch:ksp-jsr269:0.6.0")` must be declared in every module, next to the processors.
    `./gradlew :app:dependencies --configuration kspKotlinProcessorClasspath` lists what KSP loads.
 2. **Is the processor in `ksp`, not in `implementation` or `annotationProcessor`?** Only the `ksp` configurations
    (`kspTest`, `kspDebug`, …) reach KSP.

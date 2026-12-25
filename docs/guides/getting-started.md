@@ -8,7 +8,7 @@ Apply the plugin next to KSP and put the annotation processors into the `ksp` co
 plugins {
     kotlin("jvm") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.16"
-    id("io.github.ppuetsch.ksp-jsr269") version "0.5.0"
+    id("io.github.ppuetsch.ksp-jsr269") version "0.6.0"
 }
 
 dependencies {
@@ -34,7 +34,7 @@ ksp-jsr269 is a KSP processor like any other, so it can go into the `ksp` config
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    ksp("io.github.ppuetsch:ksp-jsr269:0.5.0")
+    ksp("io.github.ppuetsch:ksp-jsr269:0.6.0")
     ksp("org.mapstruct:mapstruct-processor:1.6.3")
 }
 ```
