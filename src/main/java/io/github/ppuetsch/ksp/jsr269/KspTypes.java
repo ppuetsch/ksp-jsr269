@@ -7,11 +7,13 @@ import java.util.Map;
 import java.util.Set;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.TypeParameterElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.ExecutableType;
+import javax.lang.model.type.IntersectionType;
 import javax.lang.model.type.NoType;
 import javax.lang.model.type.NullType;
 import javax.lang.model.type.PrimitiveType;
@@ -55,7 +57,50 @@ final class KspTypes implements Types {
         if (first.getKind() == TypeKind.WILDCARD || second.getKind() == TypeKind.WILDCARD) {
             return false;
         }
-        return first.getKind() == second.getKind() && first.toString().equals(second.toString());
+        return first.getKind() == second.getKind() && hasSameStructure(first, second);
+    }
+
+    /** Names are not enough: the {@code T} of one method is not the {@code T} of another. */
+    private boolean hasSameStructure(TypeMirror first, TypeMirror second) {
+        if (first instanceof TypeVariable variable && second instanceof TypeVariable otherVariable) {
+            return variable.asElement().equals(otherVariable.asElement());
+        }
+        if (first instanceof ArrayType array && second instanceof ArrayType otherArray) {
+            return isSameType(array.getComponentType(), otherArray.getComponentType());
+        }
+        if (first instanceof DeclaredType declared && second instanceof DeclaredType otherDeclared) {
+            return sameElement(declared.asElement(), otherDeclared.asElement())
+                    && areSameArguments(declared.getTypeArguments(), otherDeclared.getTypeArguments());
+        }
+        return first.toString().equals(second.toString());
+    }
+
+    private boolean areSameArguments(List<? extends TypeMirror> first, List<? extends TypeMirror> second) {
+        if (first.size() != second.size()) {
+            return false;
+        }
+        for (int index = 0; index < first.size(); index++) {
+            if (!isSameArgument(first.get(index), second.get(index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Unlike a wildcard on its own, one as type argument is the same as another with the same bounds. */
+    private boolean isSameArgument(TypeMirror first, TypeMirror second) {
+        if (first instanceof WildcardType wildcard && second instanceof WildcardType otherWildcard) {
+            return isSameBound(wildcard.getExtendsBound(), otherWildcard.getExtendsBound())
+                    && isSameBound(wildcard.getSuperBound(), otherWildcard.getSuperBound());
+        }
+        return isSameType(first, second);
+    }
+
+    private boolean isSameBound(@Nullable TypeMirror first, @Nullable TypeMirror second) {
+        if (first == null || second == null) {
+            return first == null && second == null;
+        }
+        return isSameArgument(first, second);
     }
 
     @Override
@@ -74,6 +119,12 @@ final class KspTypes implements Types {
         if (subtype instanceof TypeVariable variable) {
             return isSubtype(variable.getUpperBound(), supertype);
         }
+        if (subtype instanceof IntersectionType intersection) {
+            return intersection.getBounds().stream().anyMatch(bound -> isSubtype(bound, supertype));
+        }
+        if (supertype instanceof IntersectionType intersection) {
+            return intersection.getBounds().stream().allMatch(bound -> isSubtype(subtype, bound));
+        }
         if (supertype instanceof TypeVariable) {
             return false;
         }
@@ -89,7 +140,8 @@ final class KspTypes implements Types {
     private static boolean isReference(TypeMirror type) {
         return type.getKind() == TypeKind.DECLARED
                 || type.getKind() == TypeKind.ARRAY
-                || type.getKind() == TypeKind.TYPEVAR;
+                || type.getKind() == TypeKind.TYPEVAR
+                || type.getKind() == TypeKind.INTERSECTION;
     }
 
     private static boolean isPrimitiveWidening(TypeKind from, TypeKind to) {
@@ -237,6 +289,12 @@ final class KspTypes implements Types {
 
     @Override
     public List<? extends TypeMirror> directSupertypes(TypeMirror type) {
+        if (type instanceof TypeVariable variable) {
+            return boundsOf(variable.getUpperBound());
+        }
+        if (type instanceof IntersectionType intersection) {
+            return intersection.getBounds();
+        }
         if (!(type instanceof DeclaredType declared) || !(declared.asElement() instanceof TypeElement element)) {
             return List.of();
         }
@@ -250,7 +308,11 @@ final class KspTypes implements Types {
         for (var anInterface : element.getInterfaces()) {
             supertypes.add(substitute(anInterface, substitution));
         }
-        return List.copyOf(supertypes);
+        return isRaw(declared) ? supertypes.stream().map(this::erasure).toList() : List.copyOf(supertypes);
+    }
+
+    private static List<? extends TypeMirror> boundsOf(TypeMirror upperBound) {
+        return upperBound instanceof IntersectionType intersection ? intersection.getBounds() : List.of(upperBound);
     }
 
     private Map<TypeParameterElement, TypeMirror> substitutionFor(DeclaredType type) {
@@ -292,13 +354,28 @@ final class KspTypes implements Types {
         }
         if (type instanceof WildcardType wildcard) {
             return new KspWildcardType(
-                    wildcard.getExtendsBound() == null ? null : substitute(wildcard.getExtendsBound(), substitution),
+                    wildcard.getExtendsBound() == null
+                            ? null
+                            : withoutNestedWildcard(substitute(wildcard.getExtendsBound(), substitution)),
                     wildcard.getSuperBound() == null ? null : substitute(wildcard.getSuperBound(), substitution));
+        }
+        if (type instanceof IntersectionType intersection) {
+            return new KspIntersectionType(intersection.getBounds().stream()
+                    .map(bound -> substitute(bound, substitution))
+                    .toList());
         }
         if (type instanceof ExecutableType executable) {
             return substituteExecutable(executable, substitution);
         }
         return type;
+    }
+
+    /** {@code ? extends T} seen in {@code Repository<? extends Book>} is {@code ? extends Book}. */
+    private TypeMirror withoutNestedWildcard(TypeMirror substitutedBound) {
+        if (!(substitutedBound instanceof WildcardType nested) || nested.getSuperBound() != null) {
+            return substitutedBound;
+        }
+        return nested.getExtendsBound() == null ? model.objectType() : nested.getExtendsBound();
     }
 
     /**
@@ -319,6 +396,9 @@ final class KspTypes implements Types {
                 substitute(executable.getReturnType(), withOwnVariables),
                 executable.getParameterTypes().stream()
                         .map(parameter -> substitute(parameter, withOwnVariables))
+                        .toList(),
+                () -> executable.getThrownTypes().stream()
+                        .map(thrown -> substitute(thrown, withOwnVariables))
                         .toList());
     }
 
@@ -341,7 +421,21 @@ final class KspTypes implements Types {
         if (type instanceof WildcardType wildcard) {
             return wildcard.getExtendsBound() == null ? model.objectType() : erasure(wildcard.getExtendsBound());
         }
+        if (type instanceof IntersectionType intersection) {
+            return erasure(intersection.getBounds().get(0));
+        }
+        if (type instanceof ExecutableType executable) {
+            return erasedExecutable(executable);
+        }
         return type;
+    }
+
+    private ExecutableType erasedExecutable(ExecutableType executable) {
+        return new KspExecutableType(
+                List.of(),
+                erasure(executable.getReturnType()),
+                executable.getParameterTypes().stream().map(this::erasure).toList(),
+                () -> executable.getThrownTypes().stream().map(this::erasure).toList());
     }
 
     @Override
@@ -415,7 +509,10 @@ final class KspTypes implements Types {
         if (ownerParameterization == null) {
             return element.asType();
         }
-        return substitute(element.asType(), substitutionFor(ownerParameterization));
+        final boolean isInstanceMember = !element.getModifiers().contains(Modifier.STATIC);
+        return isRaw(ownerParameterization) && isInstanceMember
+                ? erasure(element.asType())
+                : substitute(element.asType(), substitutionFor(ownerParameterization));
     }
 
     private static String qualifiedNameOf(DeclaredType type) {

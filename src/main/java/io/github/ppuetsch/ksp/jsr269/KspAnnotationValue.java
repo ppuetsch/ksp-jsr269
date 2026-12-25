@@ -58,22 +58,16 @@ record KspAnnotationValue(Object value) implements AnnotationValue {
 
     @Override
     public String toString() {
-        if (value instanceof String string) {
-            return '"' + string.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
-        } else if (value instanceof Character character) {
-            return "'" + character + "'";
-        } else if (value instanceof Long longValue) {
-            return longValue + "L";
-        } else if (value instanceof Float floatValue) {
-            return floatValue + "f";
-        } else if (value instanceof TypeMirror type) {
+        if (value instanceof TypeMirror type) {
             return type + ".class";
         } else if (value instanceof VariableElement enumConstant) {
             return enumConstant.getEnclosingElement() + "." + enumConstant.getSimpleName();
         } else if (value instanceof List<?> list) {
             return list.stream().map(Object::toString).collect(joining(", ", "{", "}"));
+        } else if (value instanceof AnnotationMirror || value instanceof Short) {
+            return value.toString();
         } else {
-            return String.valueOf(value);
+            return JavaLiterals.literal(value);
         }
     }
 }

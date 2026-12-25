@@ -1,5 +1,6 @@
 package io.github.ppuetsch.ksp.jsr269;
 
+import static io.github.ppuetsch.ksp.jsr269.KotlinInterop.memoize;
 import static io.github.ppuetsch.ksp.jsr269.KotlinInterop.toList;
 
 import com.google.devtools.ksp.symbol.KSClassDeclaration;
@@ -7,15 +8,16 @@ import com.google.devtools.ksp.symbol.KSFile;
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import javax.annotation.processing.RoundEnvironment;
-import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.util.Elements;
 
 /**
  * One processing round: the root elements are the classes declared in the source files that are new in
@@ -24,14 +26,16 @@ import javax.lang.model.util.Elements;
 final class KspRoundEnvironment implements RoundEnvironment {
 
     private final Set<TypeElement> rootElements;
-    private final Elements elements;
+    private final Supplier<AnnotatedElements> annotatedElements;
     private final boolean processingOver;
     private final boolean errorRaised;
 
-    private KspRoundEnvironment(
-            Set<TypeElement> rootElements, Elements elements, boolean processingOver, boolean errorRaised) {
+    private record AnnotatedElements(
+            Set<TypeElement> annotationTypes, Map<String, Set<Element>> elementsByAnnotationName) {}
+
+    private KspRoundEnvironment(Set<TypeElement> rootElements, boolean processingOver, boolean errorRaised) {
         this.rootElements = rootElements;
-        this.elements = elements;
+        this.annotatedElements = memoize(this::findAnnotatedElements);
         this.processingOver = processingOver;
         this.errorRaised = errorRaised;
     }
@@ -39,7 +43,7 @@ final class KspRoundEnvironment implements RoundEnvironment {
     /**
      * Root elements keep the order of the sources, so that processors generate the same output every time.
      */
-    static KspRoundEnvironment round(KspModel model, Elements elements, List<KSFile> newFiles, boolean errorRaised) {
+    static KspRoundEnvironment round(KspModel model, List<KSFile> newFiles, boolean errorRaised) {
         final var roots = new LinkedHashSet<TypeElement>();
         for (var file : newFiles) {
             for (var declaration : toList(file.getDeclarations())) {
@@ -48,11 +52,11 @@ final class KspRoundEnvironment implements RoundEnvironment {
                 }
             }
         }
-        return new KspRoundEnvironment(Collections.unmodifiableSet(roots), elements, false, errorRaised);
+        return new KspRoundEnvironment(Collections.unmodifiableSet(roots), false, errorRaised);
     }
 
-    static KspRoundEnvironment last(Elements elements, boolean errorRaised) {
-        return new KspRoundEnvironment(Set.of(), elements, true, errorRaised);
+    static KspRoundEnvironment last(boolean errorRaised) {
+        return new KspRoundEnvironment(Set.of(), true, errorRaised);
     }
 
     /**
@@ -60,13 +64,7 @@ final class KspRoundEnvironment implements RoundEnvironment {
      * within the root elements, including inherited class annotations.
      */
     Set<TypeElement> presentAnnotationTypes() {
-        final var annotationTypes = new LinkedHashSet<TypeElement>();
-        for (var element : elementsWithinRoots()) {
-            for (var mirror : annotationsOf(element)) {
-                annotationTypes.add((TypeElement) mirror.getAnnotationType().asElement());
-            }
-        }
-        return annotationTypes;
+        return annotatedElements.get().annotationTypes();
     }
 
     @Override
@@ -95,24 +93,28 @@ final class KspRoundEnvironment implements RoundEnvironment {
     }
 
     private Set<Element> elementsAnnotatedWith(String annotationName) {
-        final var annotated = new LinkedHashSet<Element>();
-        for (var element : elementsWithinRoots()) {
-            final boolean hasAnnotation = annotationsOf(element).stream()
-                    .anyMatch(mirror -> mirror.getAnnotationType().toString().equals(annotationName));
-            if (hasAnnotation) {
-                annotated.add(element);
-            }
-        }
-        return annotated;
+        return annotatedElements.get().elementsByAnnotationName().getOrDefault(annotationName, Set.of());
     }
 
     /**
-     * Class annotations include those inherited through {@code @Inherited}, as in {@code javac}.
+     * Processors ask for one annotation type after the other, so the elements are searched once. Class annotations
+     * include those inherited through {@code @Inherited}, as in {@code javac}.
      */
-    private List<? extends AnnotationMirror> annotationsOf(Element element) {
-        return element instanceof TypeElement
-                ? elements.getAllAnnotationMirrors(element)
-                : element.getAnnotationMirrors();
+    private AnnotatedElements findAnnotatedElements() {
+        final var annotationTypes = new LinkedHashSet<TypeElement>();
+        final var elementsByAnnotationName = new HashMap<String, Set<Element>>();
+        for (var element : elementsWithinRoots()) {
+            for (var mirror : InheritedAnnotations.presentOn(element)) {
+                final var annotationType =
+                        (TypeElement) mirror.getAnnotationType().asElement();
+                annotationTypes.add(annotationType);
+                elementsByAnnotationName
+                        .computeIfAbsent(annotationType.getQualifiedName().toString(), name -> new LinkedHashSet<>())
+                        .add(element);
+            }
+        }
+        elementsByAnnotationName.replaceAll((name, elements) -> Collections.unmodifiableSet(elements));
+        return new AnnotatedElements(Collections.unmodifiableSet(annotationTypes), elementsByAnnotationName);
     }
 
     private List<Element> elementsWithinRoots() {

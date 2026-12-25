@@ -14,6 +14,8 @@ interface CustomerMapper {
     @Mapping(target = "state", source = "status")
     fun toDto(order: Order): OrderDto
 
+    fun toAddressDto(address: Address): AddressDto
+
     @ValueMapping(source = "OPEN", target = "ACTIVE")
     @ValueMapping(source = "SHIPPED", target = "DONE")
     @ValueMapping(source = "CANCELLED", target = "VOID")

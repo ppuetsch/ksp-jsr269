@@ -103,6 +103,16 @@ final class UnresolvedTypeElement implements TypeElement {
     }
 
     @Override
+    public boolean equals(Object other) {
+        return other instanceof UnresolvedTypeElement otherType && name.equals(otherType.name);
+    }
+
+    @Override
+    public int hashCode() {
+        return name.hashCode();
+    }
+
+    @Override
     public String toString() {
         return name;
     }

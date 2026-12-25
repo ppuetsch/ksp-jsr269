@@ -4,6 +4,7 @@ import com.google.devtools.ksp.symbol.KSDeclaration;
 import com.google.devtools.ksp.symbol.KSPropertyAccessor;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,6 +20,8 @@ import javax.lang.model.element.Name;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.ExecutableType;
+import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
@@ -26,7 +29,8 @@ import org.jspecify.annotations.Nullable;
 
 final class KspElements implements Elements {
 
-    private static final String INHERITED = "java.lang.annotation.Inherited";
+    private static final Set<ElementKind> NOT_INHERITED =
+            EnumSet.of(ElementKind.CONSTRUCTOR, ElementKind.STATIC_INIT, ElementKind.INSTANCE_INIT);
     private static final List<String> DEPRECATED = List.of("java.lang.Deprecated", "kotlin.Deprecated");
 
     private final KspModel model;
@@ -138,15 +142,15 @@ final class KspElements implements Elements {
     }
 
     /**
-     * The members javac reports: declared members plus the non-private members inherited from
-     * all supertypes, unless overridden or hidden by a member already collected.
+     * The members javac reports: declared members plus those inherited from all supertypes, unless overridden or
+     * hidden by a member already collected. An interface also has the public methods of {@code Object}.
      */
     @Override
     public List<? extends Element> getAllMembers(TypeElement type) {
         final var members = new ArrayList<Element>(type.getEnclosedElements());
         for (var supertype : allSupertypeElements(type)) {
             for (var member : supertype.getEnclosedElements()) {
-                if (isInheritable(member) && !isOverriddenOrHidden(member, members)) {
+                if (isInheritedBy(type, member) && !isOverriddenOrHidden(member, members, type)) {
                     members.add(member);
                 }
             }
@@ -154,19 +158,33 @@ final class KspElements implements Elements {
         return members;
     }
 
-    private static boolean isInheritable(Element member) {
-        return !member.getModifiers().contains(Modifier.PRIVATE)
-                && member.getKind() != ElementKind.CONSTRUCTOR
-                && member.getKind() != ElementKind.STATIC_INIT
-                && member.getKind() != ElementKind.INSTANCE_INIT;
+    private boolean isInheritedBy(TypeElement type, Element member) {
+        if (NOT_INHERITED.contains(member.getKind()) || isStaticInterfaceMethod(member)) {
+            return false;
+        }
+        final var modifiers = member.getModifiers();
+        if (modifiers.contains(Modifier.PUBLIC)) {
+            return true;
+        }
+        if (modifiers.contains(Modifier.PROTECTED)) {
+            return !type.getKind().isInterface();
+        }
+        return !modifiers.contains(Modifier.PRIVATE) && Objects.equals(getPackageOf(member), getPackageOf(type));
     }
 
-    private boolean isOverriddenOrHidden(Element member, List<Element> collected) {
+    private static boolean isStaticInterfaceMethod(Element member) {
+        return member.getKind() == ElementKind.METHOD
+                && member.getModifiers().contains(Modifier.STATIC)
+                && member.getEnclosingElement() instanceof TypeElement declaringType
+                && declaringType.getKind().isInterface();
+    }
+
+    private boolean isOverriddenOrHidden(Element member, List<Element> collected, TypeElement type) {
         for (var present : collected) {
             if (present.getKind() == member.getKind()
                     && present.getSimpleName().contentEquals(member.getSimpleName())) {
                 final boolean isMethod = member instanceof ExecutableElement;
-                if (!isMethod || sameErasedParameters((ExecutableElement) present, (ExecutableElement) member)) {
+                if (!isMethod || hasSameParameters((ExecutableElement) present, (ExecutableElement) member, type)) {
                     return true;
                 }
             }
@@ -174,27 +192,45 @@ final class KspElements implements Elements {
         return false;
     }
 
-    private boolean sameErasedParameters(ExecutableElement first, ExecutableElement second) {
-        final var firstParameters = first.getParameters();
-        final var secondParameters = second.getParameters();
-        if (firstParameters.size() != secondParameters.size()) {
+    /**
+     * Compares the parameters as members of {@code type}: in a {@code Repository<Long>}, {@code save(Long)}
+     * overrides {@code save(T)}, but {@code save(String)} does not.
+     */
+    private boolean hasSameParameters(ExecutableElement overrider, ExecutableElement overridden, TypeElement type) {
+        final var overriderTypes = parameterTypesIn(type, overrider);
+        final var overriddenTypes = parameterTypesIn(type, overridden);
+        if (overriderTypes.size() != overriddenTypes.size()) {
             return false;
         }
-        for (int index = 0; index < firstParameters.size(); index++) {
-            final var firstType = types.erasure(firstParameters.get(index).asType());
-            final var secondType = types.erasure(secondParameters.get(index).asType());
+        for (int index = 0; index < overriderTypes.size(); index++) {
             final boolean isGenericParameter =
-                    secondParameters.get(index).asType().getKind() == TypeKind.TYPEVAR;
-            if (!isGenericParameter && !types.isSameType(firstType, secondType)) {
+                    overridden.getParameters().get(index).asType().getKind() == TypeKind.TYPEVAR;
+            final var overriderType = types.erasure(overriderTypes.get(index));
+            final var comparableType = isGenericParameter ? boxed(overriderType) : overriderType;
+            if (!types.isSameType(comparableType, types.erasure(overriddenTypes.get(index)))) {
                 return false;
             }
         }
         return true;
     }
 
+    private List<? extends TypeMirror> parameterTypesIn(TypeElement type, ExecutableElement method) {
+        return ((ExecutableType) types.asMemberOf((DeclaredType) type.asType(), method)).getParameterTypes();
+    }
+
+    /** Kotlin overrides {@code save(T)} of a {@code Repository<Long>} with {@code save(long)} and adds a bridge. */
+    private TypeMirror boxed(TypeMirror type) {
+        return type instanceof PrimitiveType primitive
+                ? types.boxedClass(primitive).asType()
+                : type;
+    }
+
     private List<TypeElement> allSupertypeElements(TypeElement type) {
         final var supertypes = new ArrayList<TypeElement>();
         collectSupertypeElements(type, supertypes);
+        if (type.getKind().isInterface() && model.objectType().asElement() instanceof TypeElement object) {
+            supertypes.add(object);
+        }
         return supertypes;
     }
 
@@ -214,53 +250,49 @@ final class KspElements implements Elements {
 
     @Override
     public List<? extends AnnotationMirror> getAllAnnotationMirrors(Element element) {
-        final var annotations = new ArrayList<AnnotationMirror>(element.getAnnotationMirrors());
-        if (element instanceof TypeElement type) {
-            for (var supertype : allSupertypeElements(type)) {
-                for (var annotation : supertype.getAnnotationMirrors()) {
-                    if (isInherited(annotation) && !containsAnnotationOfType(annotations, annotation)) {
-                        annotations.add(annotation);
-                    }
-                }
-            }
-        }
-        return annotations;
+        return InheritedAnnotations.presentOn(element);
     }
 
-    private static boolean isInherited(AnnotationMirror annotation) {
-        return annotation.getAnnotationType().asElement().getAnnotationMirrors().stream()
-                .anyMatch(meta -> meta.getAnnotationType().toString().equals(INHERITED));
-    }
-
-    private static boolean containsAnnotationOfType(List<AnnotationMirror> annotations, AnnotationMirror candidate) {
-        final var typeName = candidate.getAnnotationType().toString();
-        return annotations.stream()
-                .anyMatch(present -> present.getAnnotationType().toString().equals(typeName));
-    }
-
+    /** Fields and types hide those of the same name in a supertype, static methods those with the same signature. */
     @Override
     public boolean hides(Element hider, Element hidden) {
         return !hider.equals(hidden)
                 && hider.getKind() == hidden.getKind()
                 && hider.getSimpleName().contentEquals(hidden.getSimpleName())
-                && !(hider instanceof ExecutableElement);
+                && !hidden.getModifiers().contains(Modifier.PRIVATE)
+                && isDeclaredInSubtype(hider, hidden)
+                && (!(hider instanceof ExecutableElement method) || isHidingMethod(method, (ExecutableElement) hidden));
+    }
+
+    private boolean isDeclaredInSubtype(Element hider, Element hidden) {
+        return hider.getEnclosingElement() instanceof TypeElement hiderType
+                && hidden.getEnclosingElement() instanceof TypeElement hiddenType
+                && !hiderType.equals(hiddenType)
+                && types.isSubtype(types.erasure(hiderType.asType()), types.erasure(hiddenType.asType()));
+    }
+
+    private boolean isHidingMethod(ExecutableElement hider, ExecutableElement hidden) {
+        return hider.getKind() == ElementKind.METHOD
+                && hider.getModifiers().contains(Modifier.STATIC)
+                && types.isSubsignature((ExecutableType) hider.asType(), (ExecutableType) hidden.asType());
     }
 
     @Override
     public boolean overrides(ExecutableElement overrider, ExecutableElement overridden, TypeElement type) {
         final Element declaringType = overridden.getEnclosingElement();
         return declaringType != null
+                && overridden.getKind() == ElementKind.METHOD
                 && !overrider.equals(overridden)
                 && overrider.getSimpleName().contentEquals(overridden.getSimpleName())
                 && !overridden.getModifiers().contains(Modifier.PRIVATE)
                 && !overridden.getModifiers().contains(Modifier.STATIC)
-                && sameErasedParameters(overrider, overridden)
-                && types.isSubtype(types.erasure(type.asType()), types.erasure(declaringType.asType()));
+                && types.isSubtype(types.erasure(type.asType()), types.erasure(declaringType.asType()))
+                && hasSameParameters(overrider, overridden, type);
     }
 
     @Override
     public String getConstantExpression(Object value) {
-        return value instanceof String string ? new KspAnnotationValue(string).toString() : Objects.toString(value);
+        return JavaLiterals.literal(value);
     }
 
     @Override

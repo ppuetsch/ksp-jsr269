@@ -7,7 +7,15 @@ sees the class files the Kotlin compiler produces, which is also what they see u
 
 - **Properties** are private fields with getters and setters. `@JvmField`, `lateinit` and `const` expose the field;
   the naming rules for `isX` properties and `@JvmName` apply.
-- **Companion objects** are nested classes with a static field named after them (`Companion`).
+  The setter has its own visibility (`protected set`), and the field of a `lateinit` property has that of the setter.
+- **Default arguments** give the additional methods and constructors of `@JvmOverloads`, and the constructor without
+  parameters of a class whose primary constructor has only parameters with defaults.
+- **Companion objects** are nested classes with a static field named after them (`Companion`). Their properties are
+  static fields of the class around them, and `@JvmStatic` functions are static methods there, too.
+- **Objects** have a private constructor and a static field `INSTANCE`.
+- **`internal`** declarations are public, functions with the name Kotlin gives them in the class file.
+- **Interfaces** have default methods for functions and property accessors with a body.
+- **Sealed classes** are abstract.
 - **`fun interface`s** are functional interfaces.
 - **KDoc** is the doc comment (`Elements.getDocComment`).
 - **`@Throws`** declares checked exceptions.

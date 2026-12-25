@@ -10,7 +10,6 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration;
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration;
 import com.google.devtools.ksp.symbol.KSTypeParameter;
 import com.google.devtools.ksp.symbol.KSValueParameter;
-import com.google.devtools.ksp.symbol.Origin;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -31,38 +30,72 @@ import org.jspecify.annotations.Nullable;
 final class MemberCollector {
 
     private static final String JVM_FIELD = "kotlin.jvm.JvmField";
-    private static final String JVM_TRANSIENT = "kotlin.jvm.Transient";
-    private static final String JVM_VOLATILE = "kotlin.jvm.Volatile";
     private static final String CONSTRUCTOR_NAME = "<init>";
-    private static final Set<Modifier> FIELD_ONLY_MODIFIERS = EnumSet.of(Modifier.VOLATILE, Modifier.TRANSIENT);
+    private static final String OBJECT_INSTANCE_FIELD = "INSTANCE";
 
     private final KspModel model;
     private final KspTypeElement owner;
     private final KSClassDeclaration declaration;
+    private final CompanionPart part;
+    private final MemberModifiers memberModifiers;
     private final List<Element> members = new ArrayList<>();
 
     MemberCollector(KspModel model, KspTypeElement owner) {
+        this(
+                model,
+                owner,
+                owner.declaration(),
+                owner.declaration().isCompanionObject() ? CompanionPart.COMPANION_CLASS : CompanionPart.WHOLE_CLASS);
+    }
+
+    private MemberCollector(KspModel model, KspTypeElement owner, KSClassDeclaration declaration, CompanionPart part) {
         this.model = model;
         this.owner = owner;
-        this.declaration = owner.declaration();
+        this.declaration = declaration;
+        this.part = part;
+        this.memberModifiers = new MemberModifiers(model, owner, declaration, part);
     }
 
     List<Element> collect() {
+        addDeclaredMembers();
+        if (part == CompanionPart.WHOLE_CLASS && isObject()) {
+            addObjectInstance();
+        }
+        if (!declaredInJava() && DefaultArgumentOverloads.hasImplicitConstructor(model, declaration)) {
+            addImplicitConstructor(declaration.getPrimaryConstructor());
+        }
+        return List.copyOf(members);
+    }
+
+    private static List<Element> staticsOfCompanion(
+            KspModel model, KspTypeElement outerClass, KSClassDeclaration companion) {
+        final var collector = new MemberCollector(model, outerClass, companion, CompanionPart.STATICS_OF_COMPANION);
+        collector.addDeclaredMembers();
+        return collector.members;
+    }
+
+    private void addDeclaredMembers() {
         for (KSDeclaration member : toList(declaration.getDeclarations())) {
             if (member instanceof KSPropertyDeclaration property) {
                 addProperty(property);
             } else if (member instanceof KSFunctionDeclaration function && !isAnnotationConstructor(function)) {
                 addFunction(function);
-            } else if (member instanceof KSClassDeclaration nested) {
+            } else if (member instanceof KSClassDeclaration nested && part != CompanionPart.STATICS_OF_COMPANION) {
                 addNestedClass(nested);
             }
         }
-        return List.copyOf(members);
+    }
+
+    private boolean isObject() {
+        return declaration.getClassKind() == ClassKind.OBJECT;
+    }
+
+    static boolean isConstructor(KSFunctionDeclaration function) {
+        return CONSTRUCTOR_NAME.equals(function.getSimpleName().asString());
     }
 
     private boolean declaredInJava() {
-        final var origin = declaration.getOrigin();
-        return origin == Origin.JAVA || origin == Origin.JAVA_LIB;
+        return KspModel.isDeclaredInJava(declaration);
     }
 
     private boolean isAnnotationType() {
@@ -71,8 +104,7 @@ final class MemberCollector {
 
     /** KSP gives a Kotlin annotation class the constructor of its declaration; the class file has none. */
     private boolean isAnnotationConstructor(KSFunctionDeclaration function) {
-        return isAnnotationType()
-                && CONSTRUCTOR_NAME.equals(function.getSimpleName().asString());
+        return isAnnotationType() && isConstructor(function);
     }
 
     private void addProperty(KSPropertyDeclaration property) {
@@ -128,7 +160,7 @@ final class MemberCollector {
     }
 
     private void addKotlinProperty(KSPropertyDeclaration property) {
-        final var accessorModifiers = accessorModifiers(property);
+        final var accessorModifiers = memberModifiers.ofAccessors(property);
         final boolean jvmField = model.hasFieldAnnotation(property, JVM_FIELD);
         final boolean constant = property.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.CONST);
         final boolean lateInit = property.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.LATEINIT);
@@ -139,23 +171,37 @@ final class MemberCollector {
         final Supplier<TypeMirror> assignableType =
                 memoize(() -> assignableType(property, descriptor.get(), propertyType));
 
-        if (property.getHasBackingField() && !property.isDelegated()) {
+        if (property.getHasBackingField() && !property.isDelegated() && fieldBelongsToPart(jvmField, constant)) {
             members.add(new KspVariableElement(
                     model,
                     ElementKind.FIELD,
                     owner,
                     property.getSimpleName().asString(),
                     property.isMutable() ? assignableType : propertyType,
-                    fieldModifiers(property, accessorModifiers, exposesField),
+                    memberModifiers.ofField(property, accessorModifiers, exposesField),
                     () -> withNullability(model.fieldAnnotations(property), property, propertyType.get()),
                     property));
         }
-        final boolean privateWithDefaultAccessors = accessorModifiers.contains(Modifier.PRIVATE);
-        if (jvmField || constant || privateWithDefaultAccessors) {
+        final boolean isPrivate = accessorModifiers.contains(Modifier.PRIVATE);
+        if (jvmField || constant || isPrivate) {
             return;
         }
         addGetter(property, accessorModifiers, propertyType);
         addSetter(property, accessorModifiers, assignableType);
+    }
+
+    /**
+     * The fields of a companion object are static fields of the class around it. An interface can only have
+     * public ones, so there the others stay in the companion's class, and constants are in both.
+     */
+    private boolean fieldBelongsToPart(boolean jvmField, boolean constant) {
+        final boolean inInterface = declaration.getParentDeclaration() instanceof KSClassDeclaration outerClass
+                && outerClass.getClassKind() == ClassKind.INTERFACE;
+        return switch (part) {
+            case WHOLE_CLASS -> true;
+            case COMPANION_CLASS -> inInterface && !jvmField;
+            case STATICS_OF_COMPANION -> !inInterface || jvmField || constant;
+        };
     }
 
     /**
@@ -171,77 +217,8 @@ final class MemberCollector {
                 : model.parameterType(setter.getParameter().getType(), descriptor);
     }
 
-    /**
-     * Modifiers of a Kotlin member, taking into account that the {@code allopen} compiler
-     * plugin makes members open unless they are declared final explicitly.
-     */
-    private Set<Modifier> memberModifiers(KSDeclaration member) {
-        return withAllOpen(member, model.javaModifiers(member));
-    }
-
-    private Set<Modifier> withAllOpen(KSDeclaration member, Set<Modifier> modifiers) {
-        final boolean explicitlyFinal = member.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.FINAL);
-        if (model.isOpenedByCompilerPlugin(declaration) && !explicitlyFinal && !modifiers.contains(Modifier.PRIVATE)) {
-            modifiers.remove(Modifier.FINAL);
-        }
-        return modifiers;
-    }
-
-    /**
-     * KSP gives a property the modifiers of its field as well, but no method is volatile or transient;
-     * and for a volatile field, which cannot be final, it leaves out the final of the accessors.
-     */
-    private Set<Modifier> accessorModifiers(KSPropertyDeclaration property) {
-        final var modifiers = model.javaModifiers(property);
-        final boolean finalLeftOutForVolatileField = modifiers.contains(Modifier.VOLATILE) && !isOverridable(property);
-        modifiers.removeAll(FIELD_ONLY_MODIFIERS);
-        if (finalLeftOutForVolatileField) {
-            modifiers.add(Modifier.FINAL);
-        }
-        return withAllOpen(property, modifiers);
-    }
-
-    private boolean isOverridable(KSPropertyDeclaration property) {
-        final var kotlinModifiers = property.getModifiers();
-        final boolean overridesWithoutFinal = kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.OVERRIDE)
-                && !kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.FINAL);
-        return owner.isKotlinInterface()
-                || kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.OPEN)
-                || kotlinModifiers.contains(com.google.devtools.ksp.symbol.Modifier.ABSTRACT)
-                || overridesWithoutFinal;
-    }
-
-    private Set<Modifier> fieldModifiers(
-            KSPropertyDeclaration property, Set<Modifier> accessorModifiers, boolean exposesField) {
-        final var modifiers = EnumSet.noneOf(Modifier.class);
-        if (exposesField) {
-            modifiers.addAll(visibilityOf(accessorModifiers));
-        } else {
-            modifiers.add(Modifier.PRIVATE);
-        }
-        if (!property.isMutable()) {
-            modifiers.add(Modifier.FINAL);
-        }
-        if (declaration.getClassKind() == ClassKind.OBJECT || accessorModifiers.contains(Modifier.STATIC)) {
-            modifiers.add(Modifier.STATIC);
-        }
-        if (model.hasFieldAnnotation(property, JVM_TRANSIENT)) {
-            modifiers.add(Modifier.TRANSIENT);
-        }
-        if (model.hasFieldAnnotation(property, JVM_VOLATILE)) {
-            modifiers.add(Modifier.VOLATILE);
-        }
-        return modifiers;
-    }
-
-    private static Set<Modifier> visibilityOf(Set<Modifier> modifiers) {
-        final var visibility = EnumSet.noneOf(Modifier.class);
-        for (var modifier : List.of(Modifier.PUBLIC, Modifier.PROTECTED, Modifier.PRIVATE)) {
-            if (modifiers.contains(modifier)) {
-                visibility.add(modifier);
-            }
-        }
-        return visibility;
+    private boolean methodBelongsToPart(boolean jvmStatic) {
+        return jvmStatic || part != CompanionPart.STATICS_OF_COMPANION;
     }
 
     private void addGetter(
@@ -250,18 +227,23 @@ final class MemberCollector {
         if (getter == null) {
             return;
         }
+        final boolean jvmStatic = memberModifiers.isJvmStatic(property, getter);
+        if (!methodBelongsToPart(jvmStatic)) {
+            return;
+        }
+        final boolean isDefault = memberModifiers.isDefaultAccessor(accessorModifiers);
         members.add(new KspExecutableElement(
                 model,
                 owner,
                 new KspExecutableElement.Spec(
                         ElementKind.METHOD,
                         model.resolver().getJvmName(getter),
-                        accessorModifiers,
+                        memberModifiers.ofGetter(accessorModifiers, jvmStatic),
                         propertyType,
                         List::of,
                         List.of(),
                         () -> withNullability(model.getterAnnotations(property), property, propertyType.get()),
-                        false,
+                        isDefault,
                         false,
                         getter)));
     }
@@ -274,6 +256,11 @@ final class MemberCollector {
                 || setter.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.PRIVATE)) {
             return;
         }
+        final boolean jvmStatic = memberModifiers.isJvmStatic(property, setter);
+        if (!methodBelongsToPart(jvmStatic)) {
+            return;
+        }
+        final boolean isDefault = memberModifiers.isDefaultAccessor(accessorModifiers);
         final var parameter = new KspExecutableElement.ParameterSpec(
                 setter.getParameter().getName() == null
                         ? "value"
@@ -287,12 +274,12 @@ final class MemberCollector {
                 new KspExecutableElement.Spec(
                         ElementKind.METHOD,
                         model.resolver().getJvmName(setter),
-                        accessorModifiers,
+                        memberModifiers.ofSetter(setter, accessorModifiers, jvmStatic),
                         () -> KspNoType.VOID,
                         () -> List.of(parameter),
                         List.of(),
                         () -> model.setterAnnotations(property),
-                        false,
+                        isDefault,
                         false,
                         setter)));
     }
@@ -302,23 +289,45 @@ final class MemberCollector {
                 || function.getModifiers().contains(com.google.devtools.ksp.symbol.Modifier.SUSPEND)) {
             return;
         }
-        final boolean constructor =
-                CONSTRUCTOR_NAME.equals(function.getSimpleName().asString());
+        if (!methodBelongsToPart(memberModifiers.isJvmStatic(function))) {
+            return;
+        }
+        if (!declaredInJava()) {
+            DefaultArgumentOverloads.ofFunction(model, function)
+                    .forEach(parameters -> members.add(executable(function, parameters)));
+        }
+        final var declared = executable(function, function.getParameters());
+        model.register(function, declared);
+        members.add(declared);
+    }
+
+    private void addImplicitConstructor(KSFunctionDeclaration primaryConstructor) {
+        members.add(executable(primaryConstructor, List.of()));
+    }
+
+    /**
+     * @param parameters those of the function, or fewer for an overload that leaves out default arguments
+     */
+    private KspExecutableElement executable(KSFunctionDeclaration function, List<KSValueParameter> parameters) {
+        final boolean constructor = isConstructor(function);
         final boolean kotlin = !declaredInJava();
+        final boolean isOverload = parameters.size() < function.getParameters().size();
         final Supplier<JvmDescriptors.MethodDescriptor> descriptor =
                 memoize(() -> JvmDescriptors.parseMethod(model.jvmSignature(function)));
         final Supplier<TypeMirror> returnType = memoize(() -> constructor || function.getReturnType() == null
                 ? KspNoType.VOID
                 : model.javaType(
                         function.getReturnType().resolve(), descriptor.get().returnType(), false));
-        final var modifiers = executableModifiers(function, constructor);
-        final boolean isDefault = isDefaultMethod(function, modifiers, kotlin);
+        final var modifiers = memberModifiers.ofExecutable(function, constructor);
+        final boolean isDefault = memberModifiers.isDefaultMethod(function, modifiers);
         if (isDefault) {
             modifiers.add(Modifier.DEFAULT);
             modifiers.remove(Modifier.ABSTRACT);
         }
-        final var parameters = function.getParameters();
-        final var executable = new KspExecutableElement(
+        if (isOverload && !constructor) {
+            modifiers.add(Modifier.FINAL);
+        }
+        return new KspExecutableElement(
                 model,
                 owner,
                 new KspExecutableElement.Spec(
@@ -326,7 +335,9 @@ final class MemberCollector {
                         constructor ? CONSTRUCTOR_NAME : model.resolver().getJvmName(function),
                         modifiers,
                         returnType,
-                        () -> parameterSpecs(parameters, descriptor.get(), kotlin),
+                        () -> parameterSpecs(function.getParameters(), descriptor.get(), kotlin).stream()
+                                .filter(specification -> parameters.contains(specification.node()))
+                                .toList(),
                         ownTypeParameters(function, constructor, kotlin),
                         () -> kotlin
                                 ? withNullability(
@@ -340,30 +351,6 @@ final class MemberCollector {
                         !parameters.isEmpty()
                                 && parameters.get(parameters.size() - 1).isVararg(),
                         function));
-        model.register(function, executable);
-        members.add(executable);
-    }
-
-    /** KSP marks a Kotlin constructor final, which a Java constructor cannot be: javac shows only its visibility. */
-    private Set<Modifier> executableModifiers(KSFunctionDeclaration function, boolean constructor) {
-        final var modifiers = declaredInJava() ? model.javaModifiers(function) : memberModifiers(function);
-        return constructor ? visibilityOf(modifiers) : modifiers;
-    }
-
-    /**
-     * KSP marks default methods of Java interfaces only when it reads them from source, not from a class file,
-     * so for Java they are recognized like those of Kotlin interfaces: an instance method with a body. Hibernate
-     * Processor, for one, refuses to implement a repository that inherits a method it takes for abstract.
-     */
-    private boolean isDefaultMethod(KSFunctionDeclaration function, Set<Modifier> modifiers, boolean kotlin) {
-        final boolean hasBody = !function.isAbstract() && !modifiers.contains(Modifier.STATIC);
-        if (kotlin) {
-            return hasBody && owner.isKotlinInterface();
-        }
-        final boolean javaDefaultWithBody = hasBody
-                && !modifiers.contains(Modifier.PRIVATE)
-                && owner.getKind().isInterface();
-        return modifiers.contains(Modifier.DEFAULT) || javaDefaultWithBody;
     }
 
     /**
@@ -427,16 +414,26 @@ final class MemberCollector {
         final var nestedType = model.typeElement(nested);
         members.add(nestedType);
         if (nested.isCompanionObject()) {
-            members.add(new KspVariableElement(
-                    model,
-                    ElementKind.FIELD,
-                    owner,
-                    nested.getSimpleName().asString(),
-                    nestedType::asType,
-                    EnumSet.of(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL),
-                    List::of,
-                    nested));
+            members.add(singletonField(
+                    nested.getSimpleName().asString(), nestedType, MemberModifiers.ofCompanionField(nested)));
+            members.addAll(staticsOfCompanion(model, owner, nested));
         }
+    }
+
+    private void addObjectInstance() {
+        members.add(singletonField(OBJECT_INSTANCE_FIELD, owner, Modifier.PUBLIC));
+    }
+
+    private Element singletonField(String name, KspTypeElement singleton, Modifier visibility) {
+        return new KspVariableElement(
+                model,
+                ElementKind.FIELD,
+                owner,
+                name,
+                singleton::asType,
+                EnumSet.of(visibility, Modifier.STATIC, Modifier.FINAL),
+                List::of,
+                singleton.declaration());
     }
 
     private List<AnnotationMirror> withNullability(
